@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,6 +91,7 @@ fun TitleScreen(
     onTutorialClick: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleGoldenKing: () -> Unit,
+    onWatchShieldAdClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "title_pulse")
@@ -256,6 +259,38 @@ fun TitleScreen(
                     )
                 }
             }
+            if (state.totalTeachersQuit > 0 || state.currentSeason > 1) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MidnightSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.5.dp, PerfectMint.copy(alpha = 0.8f)),
+                        modifier = Modifier.testTag("title_season_badge")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.season_badge_format, state.currentSeason),
+                            style = TextStyle(fontFamily = BangersFontFamily, fontSize = 16.sp, letterSpacing = 1.2.sp, color = PerfectMint),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = AlarmRed.copy(alpha = 0.86f),
+                        border = BorderStroke(1.5.dp, InkBlack),
+                        modifier = Modifier.testTag("title_teachers_quit_badge")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.teachers_quit_format, state.totalTeachersQuit),
+                            style = TextStyle(fontFamily = BangersFontFamily, fontSize = 16.sp, letterSpacing = 1.1.sp, color = CreamWhite),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
             if (state.isGoldenKingUnlocked) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
@@ -396,6 +431,62 @@ fun TitleScreen(
                     text = stringResource(R.string.endless_locked),
                     style = MaterialTheme.typography.labelSmall,
                     color = MutedLavender.copy(alpha = 0.82f)
+                )
+            }
+
+            if (state.hasShieldBoost) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFF103B4D).copy(alpha = 0.92f),
+                    border = BorderStroke(1.5.dp, Color(0xFF47CFFF)),
+                    modifier = Modifier.testTag("title_shield_ready_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Shield, contentDescription = stringResource(R.string.cd_shield_active), tint = Color(0xFF47CFFF), modifier = Modifier.size(16.dp))
+                        Text(
+                            text = stringResource(R.string.shield_boost_ready),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF47CFFF)
+                        )
+                    }
+                }
+            } else if (state.canShowShieldBoostAd) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onWatchShieldAdClick,
+                    enabled = !state.isAdShowing,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.5.dp, GoldenVip.copy(alpha = 0.72f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MidnightSurface.copy(alpha = 0.86f),
+                        contentColor = GoldenVip
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("title_shield_ad_button")
+                ) {
+                    Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = if (state.isAdShowing) stringResource(R.string.ad_loading) else stringResource(R.string.watch_ad_shield_boost),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            state.shieldAdStatusMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GoldenVip.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center
                 )
             }
         }

@@ -43,10 +43,23 @@ class GamePrefs(context: Context) {
         get() = prefs.getInt(KEY_HIGHEST_UNLOCKED_NIGHT, 1).coerceIn(1, 10)
         set(value) { prefs.edit().putInt(KEY_HIGHEST_UNLOCKED_NIGHT, value.coerceIn(1, 10)).apply() }
 
-    /** Tracks the active high-stakes campaign run night (resets to 1 on campaign failure). */
+    /** Tracks the active high-stakes campaign run night (strictly resets to 1 on campaign failure). */
     var campaignRunNight: Int
-        get() = prefs.getInt(KEY_CAMPAIGN_RUN_NIGHT, highestUnlockedNight).coerceIn(1, 10)
+        get() = prefs.getInt(KEY_CAMPAIGN_RUN_NIGHT, 1).coerceIn(1, 10)
         set(value) { prefs.edit().putInt(KEY_CAMPAIGN_RUN_NIGHT, value.coerceIn(1, 10)).apply() }
+
+    /** Endless Season loop (1, 2, 3...) — increments after beating Night 10. */
+    var currentSeason: Int
+        get() = prefs.getInt(KEY_CURRENT_SEASON, 1).coerceAtLeast(1)
+        set(value) { prefs.edit().putInt(KEY_CURRENT_SEASON, value.coerceAtLeast(1)).apply() }
+
+    var bestSeasonReached: Int
+        get() = prefs.getInt(KEY_BEST_SEASON_REACHED, 1).coerceAtLeast(1)
+        set(value) { prefs.edit().putInt(KEY_BEST_SEASON_REACHED, value.coerceAtLeast(1)).apply() }
+
+    var totalTeachersQuit: Int
+        get() = prefs.getInt(KEY_TOTAL_TEACHERS_QUIT, 0).coerceAtLeast(0)
+        set(value) { prefs.edit().putInt(KEY_TOTAL_TEACHERS_QUIT, value.coerceAtLeast(0)).apply() }
 
     var isGoldenKingUnlocked: Boolean
         get() = prefs.getBoolean(KEY_GOLDEN_KING_UNLOCKED, false)
@@ -73,6 +86,18 @@ class GamePrefs(context: Context) {
         }
     }
 
+    /** Advances into the next harder Season and resets the active campaign run back to Night 1. */
+    fun startNextSeason(): Int {
+        val nextSeason = currentSeason + 1
+        val bestSeason = maxOf(bestSeasonReached, nextSeason)
+        prefs.edit().apply {
+            putInt(KEY_CURRENT_SEASON, nextSeason)
+            putInt(KEY_BEST_SEASON_REACHED, bestSeason)
+            putInt(KEY_CAMPAIGN_RUN_NIGHT, 1)
+        }.apply()
+        return nextSeason
+    }
+
     fun recordNightVictory(nightNumber: Int, starsEarned: Int, selfSlapsInRun: Int): Pair<Boolean, Boolean> {
         val bestStars = maxOf(getStarsForNight(nightNumber), starsEarned.coerceIn(1, 3))
         val prevUnlocked = highestUnlockedNight
@@ -81,6 +106,8 @@ class GamePrefs(context: Context) {
         val unlockedEndlessNow = prevUnlocked < 4 && nextUnlocked >= 4
         val wasGoldenUnlocked = isGoldenKingUnlocked
         val unlockedGoldenNow = nightNumber == 10 && !wasGoldenUnlocked
+        val nextTeachersQuit = if (nightNumber == 10) totalTeachersQuit + 1 else totalTeachersQuit
+        val nextBestSeason = if (nightNumber == 10) maxOf(bestSeasonReached, currentSeason + 1) else bestSeasonReached
         prefs.edit().apply {
             putInt("$KEY_NIGHT_STARS_PREFIX$nightNumber", bestStars)
             putInt(KEY_HIGHEST_UNLOCKED_NIGHT, nextUnlocked)
@@ -89,6 +116,8 @@ class GamePrefs(context: Context) {
             if (nightNumber == 10) {
                 putBoolean(KEY_GOLDEN_KING_UNLOCKED, true)
                 putBoolean(KEY_USE_GOLDEN_KING, true)
+                putInt(KEY_TOTAL_TEACHERS_QUIT, nextTeachersQuit)
+                putInt(KEY_BEST_SEASON_REACHED, nextBestSeason)
             }
         }.apply()
         return unlockedEndlessNow to unlockedGoldenNow
@@ -125,6 +154,9 @@ class GamePrefs(context: Context) {
         private const val KEY_HAS_SEEN_TUTORIAL = "has_seen_tutorial_v2"
         private const val KEY_HIGHEST_UNLOCKED_NIGHT = "highest_unlocked_night"
         private const val KEY_CAMPAIGN_RUN_NIGHT = "campaign_run_night"
+        private const val KEY_CURRENT_SEASON = "current_season"
+        private const val KEY_BEST_SEASON_REACHED = "best_season_reached"
+        private const val KEY_TOTAL_TEACHERS_QUIT = "total_teachers_quit"
         private const val KEY_GOLDEN_KING_UNLOCKED = "golden_king_unlocked"
         private const val KEY_USE_GOLDEN_KING = "use_golden_king_skin"
         private const val KEY_NIGHT_STARS_PREFIX = "night_stars_"

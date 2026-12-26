@@ -103,4 +103,13 @@
     <string name="quote_4">Next time I\'ll bring ear-plugs for HIM.</string>
     <string name="quote_5">Flattened like a pop-quiz sheet!</string>
     <string name="quote_6">Round 1 to the rubber slipper.</string>
+    <string name="season_badge_format">SEASON %1$d</string>
+    <string name="teachers_quit_format">TEACHERS QUIT: %1$d</string>
+    <string name="start_season_format">START SEASON %1$d (HARDER!)</string>
+    <string name="newspaper_season_cleared_format">Season %1$d Cleared! · Teachers Quit: %2$d</string>
+    <string name="watch_ad_shield_boost">Watch Ad: +1 Shield Heart</string>
+    <string name="shield_boost_ready">SHIELD READY</string>
+    <string name="shield_ad_skipped">Watch the full ad to earn +1 Shield Heart.</string>
+    <string name="cd_shield_active">Protective shield active</string>
+    <string name="cd_season_badge">Current season</string>
 </resources>

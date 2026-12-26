@@ -173,7 +173,8 @@ fun MosquitoMidnightApp(
                 onStoryClick = viewModel::onShowStory,
                 onTutorialClick = viewModel::onShowTutorial,
                 onToggleMute = viewModel::onToggleMute,
-                onToggleGoldenKing = viewModel::onToggleGoldenKingSkin
+                onToggleGoldenKing = viewModel::onToggleGoldenKingSkin,
+                onWatchShieldAdClick = { viewModel.onWatchShieldBoostAd(activity) }
             )
 
             GameScreen.NIGHT_SELECT -> NightSelectScreen(
@@ -181,6 +182,7 @@ fun MosquitoMidnightApp(
                 onSelectNight = viewModel::onStartNight,
                 onSelectEndless = viewModel::onStartEndless,
                 onToggleGoldenKing = viewModel::onToggleGoldenKingSkin,
+                onWatchShieldAdClick = { viewModel.onWatchShieldBoostAd(activity) },
                 onBackClick = viewModel::onGoHome
             )
 
@@ -209,6 +211,7 @@ fun MosquitoMidnightApp(
 
             GameScreen.CLASSROOM_ENDING -> ClassroomEndingOverlay(
                 state = state,
+                onStartNextSeasonClick = viewModel::onStartNextSeason,
                 onPlayEndlessClick = viewModel::onPlayEndlessAsGoldenKing,
                 onHomeClick = viewModel::onGoHome,
                 onAdvanceBeatClick = viewModel::onAdvanceEndingBeat,

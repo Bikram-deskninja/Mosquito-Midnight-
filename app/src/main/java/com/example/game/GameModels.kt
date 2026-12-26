@@ -113,7 +113,8 @@ enum class PopupStyle {
     SMOKE_WARN,
     HEART_REVIVE,
     HALFWAY_BOSS,
-    CAT_SWIPE
+    CAT_SWIPE,
+    SHIELD_BLOCKED
 }
 
 @Immutable
@@ -153,6 +154,9 @@ data class GameUiState(
     val currentNightNumber: Int = 1,
     val campaignRunNight: Int = 1,
     val highestUnlockedNight: Int = 1,
+    val currentSeason: Int = 1,
+    val bestSeasonReached: Int = 1,
+    val totalTeachersQuit: Int = 0,
     val nightStarsMap: Map<Int, Int> = emptyMap(),
     val lastVictoryStars: Int = 0,
     val unlockedEndlessJustNow: Boolean = false,
@@ -193,6 +197,10 @@ data class GameUiState(
     val isMusicEnabled: Boolean = true,
     val isNewBest: Boolean = false,
     val continueUsedThisRun: Boolean = false,
+    val hasShieldBoost: Boolean = false,
+    val shieldUsedThisRun: Boolean = false,
+    val shieldAdStatusMessage: String? = null,
+    val notHoldingDuration: Float = 0f,
     val adStatusMessage: String? = null,
     val isAdShowing: Boolean = false,
     val lostByDawnTimeout: Boolean = false,
@@ -260,4 +268,9 @@ data class GameUiState(
         get() = screen == GameScreen.GAME_OVER &&
             !continueUsedThisRun &&
             (gameMode == GameMode.CAMPAIGN_NIGHT || score >= 5)
+
+    val canShowShieldBoostAd: Boolean
+        get() = (screen == GameScreen.TITLE || screen == GameScreen.NIGHT_SELECT) &&
+            (campaignRunNight >= 4 || isEndlessUnlocked) &&
+            !hasShieldBoost
 }

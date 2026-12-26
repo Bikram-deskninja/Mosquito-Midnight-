@@ -27,18 +27,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -70,6 +75,7 @@ fun NightSelectScreen(
     onSelectNight: (Int) -> Unit,
     onSelectEndless: () -> Unit,
     onToggleGoldenKing: () -> Unit,
+    onWatchShieldAdClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -119,17 +125,75 @@ fun NightSelectScreen(
                         color = GoldenVip
                     )
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MidnightSurfaceHigh,
+                    border = BorderStroke(1.5.dp, PerfectMint.copy(alpha = 0.72f))
+                ) {
+                    Text(
+                        text = stringResource(R.string.season_badge_format, state.currentSeason),
+                        style = TextStyle(fontFamily = BangersFontFamily, fontSize = 16.sp, letterSpacing = 1.2.sp, color = PerfectMint),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             TeacherResignationTracker(
                 currentNight = state.campaignRunNight,
-                completedCount = if (state.isGoldenKingUnlocked) 10 else (state.campaignRunNight - 1).coerceIn(0, 9),
+                completedCount = if (state.totalTeachersQuit > 0 && state.campaignRunNight == 1) 0 else (state.campaignRunNight - 1).coerceIn(0, 9),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(6.dp))
             HighStakesWarningPill(modifier = Modifier.align(Alignment.CenterHorizontally))
+            if (state.hasShieldBoost) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFF103B4D).copy(alpha = 0.92f),
+                    border = BorderStroke(1.5.dp, Color(0xFF47CFFF)),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("nights_shield_ready_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Rounded.Shield, contentDescription = stringResource(R.string.cd_shield_active), tint = Color(0xFF47CFFF), modifier = Modifier.size(16.dp))
+                        Text(
+                            text = stringResource(R.string.shield_boost_ready),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF47CFFF)
+                        )
+                    }
+                }
+            } else if (state.canShowShieldBoostAd) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onWatchShieldAdClick,
+                    enabled = !state.isAdShowing,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.5.dp, GoldenVip.copy(alpha = 0.75f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MidnightSurfaceHigh,
+                        contentColor = GoldenVip
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .height(48.dp)
+                        .testTag("nights_shield_ad_button")
+                ) {
+                    Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = if (state.isAdShowing) stringResource(R.string.ad_loading) else stringResource(R.string.watch_ad_shield_boost),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
 
             LazyVerticalGrid(
@@ -197,7 +261,8 @@ fun NightSelectScreen(
                 }
 
                 items(CampaignNights.all, key = { it.number }) { night ->
-                    val unlocked = night.number <= state.highestUnlockedNight
+                    // True campaign lock: strictly behind current active run (campaignRunNight)!
+                    val unlocked = night.number <= state.campaignRunNight
                     val stars = state.nightStarsMap[night.number] ?: 0
                     NightCard(
                         night = night,

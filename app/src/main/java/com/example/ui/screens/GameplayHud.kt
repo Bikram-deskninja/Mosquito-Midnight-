@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -148,7 +150,8 @@ fun GameplayHud(
                     ) {
                         Text(
                             text = if (state.gameMode == GameMode.CAMPAIGN_NIGHT) {
-                                stringResource(R.string.night_label_format, state.currentNightNumber)
+                                val nightLabel = stringResource(R.string.night_label_format, state.currentNightNumber)
+                                if (state.currentSeason > 1) "S${state.currentSeason} · $nightLabel" else nightLabel
                             } else {
                                 stringResource(R.string.endless_button)
                             },
@@ -221,6 +224,15 @@ fun GameplayHud(
                             )
                         }
 
+                        if (state.hasShieldBoost) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = stringResource(R.string.cd_shield_active),
+                                tint = Color(0xFF47CFFF),
+                                modifier = Modifier.size(19.dp).testTag("hud_shield_icon")
+                            )
+                        }
+
                         if (state.selfSlapStreak > 0) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -272,14 +284,15 @@ fun GameplayHud(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
+                        val isDecaying = !state.isHolding && state.notHoldingDuration >= 0.6f && state.annoyancePct > 0f
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = stringResource(R.string.annoyance_label),
+                                text = if (isDecaying) "${stringResource(R.string.annoyance_label)} ▼" else stringResource(R.string.annoyance_label),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = meterColor
+                                color = if (isDecaying) AlarmRed else meterColor
                             )
                             Text(
                                 text = "${state.annoyancePct.toInt().coerceIn(0, 100)}%",

@@ -26,6 +26,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             isMuted = prefs.isMuted,
             highestUnlockedNight = prefs.highestUnlockedNight,
             campaignRunNight = prefs.campaignRunNight,
+            currentSeason = prefs.currentSeason,
+            bestSeasonReached = prefs.bestSeasonReached,
+            totalTeachersQuit = prefs.totalTeachersQuit,
             nightStarsMap = prefs.getAllNightStars(),
             isGoldenKingUnlocked = prefs.isGoldenKingUnlocked,
             useGoldenKingSkin = prefs.useGoldenKingSkin,
@@ -78,18 +81,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             screen = GameScreen.NIGHT_SELECT,
             highestUnlockedNight = prefs.highestUnlockedNight,
             campaignRunNight = prefs.campaignRunNight,
+            currentSeason = prefs.currentSeason,
+            bestSeasonReached = prefs.bestSeasonReached,
+            totalTeachersQuit = prefs.totalTeachersQuit,
             nightStarsMap = prefs.getAllNightStars(),
             isGoldenKingUnlocked = prefs.isGoldenKingUnlocked,
             useGoldenKingSkin = prefs.useGoldenKingSkin,
             totalSelfSlapsAllTime = prefs.totalSelfSlaps,
             totalStarsAllTime = prefs.getTotalStars(),
             bestScore = prefs.endlessBestScore,
-            endlessBestSelfSlapStreak = prefs.endlessBestSelfSlapStreak
+            endlessBestSelfSlapStreak = prefs.endlessBestSelfSlapStreak,
+            shieldAdStatusMessage = null
         )
     }
 
     fun onStartNight(nightNumber: Int) {
-        if (nightNumber > prefs.highestUnlockedNight) return
+        // True campaign lock: cannot jump to any Night beyond the current active run!
+        if (nightNumber > prefs.campaignRunNight) return
         val clampedNight = nightNumber.coerceIn(1, 10)
         prefs.campaignRunNight = clampedNight
         val cfg = CampaignNights.get(clampedNight)
@@ -97,7 +105,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             prefs.markTipSeen(cfg.introTipKey)
             cfg.introTipText
         } else null
-        _uiState.value = engine.startNight(_uiState.value.copy(campaignRunNight = clampedNight), clampedNight, tip)
+        _uiState.value = engine.startNight(
+            _uiState.value.copy(
+                campaignRunNight = clampedNight,
+                currentSeason = prefs.currentSeason,
+                bestSeasonReached = prefs.bestSeasonReached,
+                totalTeachersQuit = prefs.totalTeachersQuit
+            ),
+            clampedNight,
+            tip
+        )
         soundEngine.playVictoryChime()
     }
 
@@ -134,6 +151,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     /** High-stakes campaign reset: keeps lifetime stars/records/skins, restarts run at Night 1. */
     fun onRetryFromNight1() {
         prefs.campaignRunNight = 1
+        onStartNight(1)
+    }
+
+    /** Starts the next harder Season (+15% faster slaps & decay) from Night 1. */
+    fun onStartNextSeason() {
+        val nextSeason = prefs.startNextSeason()
+        _uiState.value = _uiState.value.copy(
+            currentSeason = nextSeason,
+            bestSeasonReached = prefs.bestSeasonReached,
+            totalTeachersQuit = prefs.totalTeachersQuit,
+            campaignRunNight = 1,
+            hasShieldBoost = false,
+            shieldAdStatusMessage = null
+        )
         onStartNight(1)
     }
 
@@ -225,14 +256,57 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             isMuted = prefs.isMuted,
             highestUnlockedNight = prefs.highestUnlockedNight,
             campaignRunNight = prefs.campaignRunNight,
+            currentSeason = prefs.currentSeason,
+            bestSeasonReached = prefs.bestSeasonReached,
+            totalTeachersQuit = prefs.totalTeachersQuit,
             nightStarsMap = prefs.getAllNightStars(),
             isGoldenKingUnlocked = prefs.isGoldenKingUnlocked,
             useGoldenKingSkin = prefs.useGoldenKingSkin,
             totalSelfSlapsAllTime = prefs.totalSelfSlaps,
             totalStarsAllTime = prefs.getTotalStars(),
             showStory = false,
-            showTutorial = false
+            showTutorial = false,
+            hasShieldBoost = _uiState.value.hasShieldBoost && _uiState.value.screen != GameScreen.PLAYING
         ).copy(isMusicEnabled = prefs.isMusicEnabled)
+    }
+
+    fun onWatchShieldBoostAd(activity: Activity?) {
+        if (!_uiState.value.canShowShieldBoostAd || _uiState.value.isAdShowing) return
+        soundEngine.setMusicAdPaused(true)
+        _uiState.value = _uiState.value.copy(shieldAdStatusMessage = null, isAdShowing = true)
+
+        adsManager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = {
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    _uiState.value = _uiState.value.copy(
+                        isAdShowing = false,
+                        hasShieldBoost = true,
+                        shieldAdStatusMessage = null
+                    )
+                    soundEngine.playVictoryChime()
+                }
+            },
+            onAdSkipped = {
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    _uiState.value = _uiState.value.copy(
+                        isAdShowing = false,
+                        shieldAdStatusMessage = "Watch the full ad to earn +1 Shield Heart."
+                    )
+                }
+            },
+            onNotReady = { msg ->
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    _uiState.value = _uiState.value.copy(
+                        isAdShowing = false,
+                        shieldAdStatusMessage = msg
+                    )
+                }
+            }
+        )
     }
 
     fun onWatchRewardedAd(activity: Activity?) {
@@ -246,7 +320,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch {
                     soundEngine.setMusicAdPaused(false)
                     soundEngine.setMusicDucked(false)
-                    _uiState.value = engine.continueAfterRewardedAd(_uiState.value)
+                    val cur = _uiState.value
+                    if (cur.gameMode == GameMode.CAMPAIGN_NIGHT) {
+                        // Restore saved campaign Night so player continues without resetting to Night 1!
+                        prefs.campaignRunNight = cur.currentNightNumber
+                    }
+                    _uiState.value = engine.continueAfterRewardedAd(
+                        cur.copy(
+                            campaignRunNight = if (cur.gameMode == GameMode.CAMPAIGN_NIGHT) cur.currentNightNumber else cur.campaignRunNight
+                        )
+                    )
                     soundEngine.playVictoryChime()
                 }
             },
@@ -291,6 +374,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.value = _uiState.value.copy(
                         highestUnlockedNight = prefs.highestUnlockedNight,
                         campaignRunNight = prefs.campaignRunNight,
+                        currentSeason = prefs.currentSeason,
+                        bestSeasonReached = prefs.bestSeasonReached,
+                        totalTeachersQuit = prefs.totalTeachersQuit,
                         nightStarsMap = prefs.getAllNightStars(),
                         unlockedEndlessJustNow = unlockedEndless,
                         unlockedGoldenKingJustNow = unlockedGolden,

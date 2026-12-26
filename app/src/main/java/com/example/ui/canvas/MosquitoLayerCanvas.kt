@@ -248,6 +248,7 @@ private fun DrawScope.drawPopup(popup: FloatingPopup, w: Float, h: Float, typefa
         PopupStyle.LAMP_WARN -> Color(0xFFFFE57F)
         PopupStyle.SMOKE_WARN -> Color(0xFF69F0AE)
         PopupStyle.HEART_REVIVE, PopupStyle.HALFWAY_BOSS -> PerfectMint
+        PopupStyle.SHIELD_BLOCKED -> Color(0xFF47CFFF)
     }
     val textSizePx = (w * 0.098f) * popScale
     drawContext.canvas.nativeCanvas.apply {

@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -94,6 +95,7 @@ import kotlin.math.sin
 @Composable
 fun ClassroomEndingOverlay(
     state: GameUiState,
+    onStartNextSeasonClick: () -> Unit,
     onPlayEndlessClick: () -> Unit,
     onHomeClick: () -> Unit,
     onAdvanceBeatClick: () -> Unit,
@@ -105,6 +107,7 @@ fun ClassroomEndingOverlay(
     if (beat >= 3) {
         BreakingNewsNewspaperScreen(
             state = state,
+            onStartNextSeasonClick = onStartNextSeasonClick,
             onPlayGoldenKingEndlessClick = onPlayEndlessClick,
             onHomeClick = onHomeClick,
             modifier = modifier
@@ -450,6 +453,7 @@ private fun DrawScope.drawBeat3SprintAndWink(
 @Composable
 private fun BreakingNewsNewspaperScreen(
     state: GameUiState,
+    onStartNextSeasonClick: () -> Unit,
     onPlayGoldenKingEndlessClick: () -> Unit,
     onHomeClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -547,6 +551,11 @@ private fun BreakingNewsNewspaperScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
+                                text = stringResource(R.string.newspaper_season_cleared_format, state.currentSeason, state.totalTeachersQuit),
+                                style = TextStyle(fontFamily = ClockMonoFontFamily, fontSize = 13.sp, color = AlarmRed, fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
                                 text = stringResource(R.string.newspaper_nights),
                                 style = TextStyle(fontFamily = ClockMonoFontFamily, fontSize = 15.sp, color = InkBlack, fontWeight = FontWeight.Bold)
                             )
@@ -601,6 +610,26 @@ private fun BreakingNewsNewspaperScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
+                    onClick = onStartNextSeasonClick,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AlarmRed, contentColor = CreamWhite),
+                    border = BorderStroke(3.dp, InkBlack),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .testTag("ending_next_season_button")
+                ) {
+                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = stringResource(R.string.start_season_format, state.currentSeason + 1),
+                        style = TextStyle(fontFamily = BangersFontFamily, fontSize = 23.sp, letterSpacing = 1.3.sp),
+                        maxLines = 1
+                    )
+                }
+
+                Button(
                     onClick = onPlayGoldenKingEndlessClick,
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = GoldenVip, contentColor = InkBlack),
@@ -608,14 +637,14 @@ private fun BreakingNewsNewspaperScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(54.dp)
                         .testTag("ending_endless_button")
                 ) {
-                    Icon(Icons.Rounded.AllInclusive, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.AllInclusive, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
                         text = stringResource(R.string.play_golden_king_endless),
-                        style = TextStyle(fontFamily = BangersFontFamily, fontSize = 21.sp, letterSpacing = 1.2.sp),
+                        style = TextStyle(fontFamily = BangersFontFamily, fontSize = 20.sp, letterSpacing = 1.2.sp),
                         maxLines = 1
                     )
                 }

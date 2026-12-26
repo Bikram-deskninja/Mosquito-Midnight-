@@ -75,13 +75,17 @@ class GameEngine(private val rng: Random = Random.Default) {
         isMuted: Boolean,
         highestUnlockedNight: Int,
         campaignRunNight: Int,
+        currentSeason: Int,
+        bestSeasonReached: Int,
+        totalTeachersQuit: Int,
         nightStarsMap: Map<Int, Int>,
         isGoldenKingUnlocked: Boolean,
         useGoldenKingSkin: Boolean,
         totalSelfSlapsAllTime: Int,
         totalStarsAllTime: Int,
         showStory: Boolean,
-        showTutorial: Boolean
+        showTutorial: Boolean,
+        hasShieldBoost: Boolean = false
     ): GameUiState = GameUiState(
         screen = GameScreen.TITLE,
         bestScore = bestScore,
@@ -89,18 +93,23 @@ class GameEngine(private val rng: Random = Random.Default) {
         isMuted = isMuted,
         highestUnlockedNight = highestUnlockedNight,
         campaignRunNight = campaignRunNight,
+        currentSeason = currentSeason,
+        bestSeasonReached = bestSeasonReached,
+        totalTeachersQuit = totalTeachersQuit,
         nightStarsMap = nightStarsMap,
         isGoldenKingUnlocked = isGoldenKingUnlocked,
         useGoldenKingSkin = useGoldenKingSkin,
         totalSelfSlapsAllTime = totalSelfSlapsAllTime,
         totalStarsAllTime = totalStarsAllTime,
         showStory = showStory,
-        showTutorial = showTutorial
+        showTutorial = showTutorial,
+        hasShieldBoost = hasShieldBoost
     )
 
     fun startNight(current: GameUiState, nightNumber: Int, introTip: String?): GameUiState {
         val cfg = CampaignNights.get(nightNumber)
         resetTimers(cfg)
+        val maxH = if (cfg.number >= 6) 2 else 3
         return current.copy(
             screen = GameScreen.PLAYING,
             gameMode = GameMode.CAMPAIGN_NIGHT,
@@ -114,14 +123,17 @@ class GameEngine(private val rng: Random = Random.Default) {
             pancakeTimer = 0f,
             biteSpot = BiteSpot.NOSE,
             annoyancePct = 0f,
+            notHoldingDuration = 0f,
             score = 0,
             selfSlapStreak = 0,
             bestSelfSlapStreakThisRun = 0,
             selfSlapsThisRun = 0,
             comboMultiplier = 1,
             holdDurationCurrent = 0f,
-            hearts = 3,
-            maxHearts = 3,
+            hearts = maxH,
+            maxHearts = maxH,
+            shieldUsedThisRun = current.hasShieldBoost,
+            shieldAdStatusMessage = null,
             isNewBest = false,
             isHalfwayVictory = false,
             unlockedEndlessJustNow = false,
@@ -192,6 +204,7 @@ class GameEngine(private val rng: Random = Random.Default) {
             pancakeTimer = 0f,
             biteSpot = BiteSpot.NOSE,
             annoyancePct = 0f,
+            notHoldingDuration = 0f,
             score = 0,
             selfSlapStreak = 0,
             bestSelfSlapStreakThisRun = 0,
@@ -200,6 +213,8 @@ class GameEngine(private val rng: Random = Random.Default) {
             holdDurationCurrent = 0f,
             hearts = 3,
             maxHearts = 3,
+            shieldUsedThisRun = current.hasShieldBoost,
+            shieldAdStatusMessage = null,
             isNewBest = false,
             continueUsedThisRun = false,
             adStatusMessage = null,
@@ -245,7 +260,7 @@ class GameEngine(private val rng: Random = Random.Default) {
         baitedDodgeInWindUp = false
         secondSwingQueued = false
         val extraTime = if (current.lostByDawnTimeout && current.gameMode == GameMode.CAMPAIGN_NIGHT) {
-            current.nightDurationSec * 0.25f
+            15f
         } else 0f
         return current.copy(
             screen = GameScreen.PLAYING,
@@ -445,9 +460,16 @@ class GameEngine(private val rng: Random = Random.Default) {
             CampaignNights.get(state.currentNightNumber)
         } else null
 
+        val seasonSpeedMult = if (state.gameMode == GameMode.CAMPAIGN_NIGHT) {
+            1f + (state.currentSeason - 1).coerceAtLeast(0) * 0.15f
+        } else 1f
+        val seasonDecayMult = if (state.gameMode == GameMode.CAMPAIGN_NIGHT) {
+            1f + (state.currentSeason - 1).coerceAtLeast(0) * 0.15f
+        } else 1f
+
         val speedScale = if (state.gameMode == GameMode.ENDLESS) {
             (1f + state.score * 0.008f).coerceAtMost(1.85f)
-        } else 1f
+        } else seasonSpeedMult
 
         val elapsed = state.nightElapsedSec + dt
         val dawnProgress = if (nightCfg != null) {
@@ -479,6 +501,8 @@ class GameEngine(private val rng: Random = Random.Default) {
         var nextPopups = popups
         var nextParticles = particles
         var nextHearts = state.hearts
+        var nextHasShield = state.hasShieldBoost
+        var nextNotHoldingDur = state.notHoldingDuration
         var nextStreak = state.selfSlapStreak
         var nextBestStreak = state.bestSelfSlapStreakThisRun
         var nextSelfSlaps = state.selfSlapsThisRun
@@ -490,7 +514,49 @@ class GameEngine(private val rng: Random = Random.Default) {
         var nextRedSpot = state.redHandprintSpot
         var nextPancake = pancake
 
+        fun applyPlayerHit(hitX: Float, hitY: Float, isElectric: Boolean, caughtText: String, caughtSub: String, popupStyle: PopupStyle, hitPancakeDur: Float, shakeAmt: Float, flashAmt: Float) {
+            if (nextHasShield) {
+                nextHasShield = false
+                nextPancake = 0.25f
+                nextGoldFlash = 0.42f
+                nextShake = 0.022f
+                events.add(GameEvent.NewBest)
+                nextParticles = nextParticles + spawnStarBurst(hitX, hitY, 10, 2)
+                nextPopups = nextPopups + FloatingPopup(
+                    id = nextId++,
+                    text = "SHIELD BLOCKED!",
+                    subText = "SAVED A WING!",
+                    x = hitX,
+                    y = (hitY - 0.09f).coerceAtLeast(0.24f),
+                    duration = 0.95f,
+                    style = PopupStyle.SHIELD_BLOCKED
+                )
+            } else {
+                nextHearts = (nextHearts - 1).coerceAtLeast(0)
+                nextPancake = hitPancakeDur
+                nextRedFlash = flashAmt
+                nextShake = shakeAmt
+                events.add(GameEvent.Caught(isElectric))
+                nextParticles = nextParticles + spawnStarBurst(hitX, hitY, 10, if (isElectric) 4 else 3)
+                nextPopups = nextPopups + FloatingPopup(
+                    id = nextId++,
+                    text = caughtText,
+                    subText = caughtSub,
+                    x = hitX,
+                    y = (hitY - 0.09f).coerceAtLeast(0.24f),
+                    duration = 0.95f,
+                    style = popupStyle
+                )
+            }
+        }
+
         val isBiting = newDepth >= 0.72f && state.isHolding && nextPancake <= 0f
+        if (state.isHolding) {
+            nextNotHoldingDur = 0f
+        } else {
+            nextNotHoldingDur += dt
+        }
+
         if (isBiting) {
             nextHoldDur += dt
             nextCombo = when {
@@ -501,7 +567,7 @@ class GameEngine(private val rng: Random = Random.Default) {
             }
             val blanketFactor = if (state.blanketFortProgress > 0.4f) 0.55f else 1f
             val kingBoost = if (state.useGoldenKingSkin) 1.25f else 1f
-            val fillRate = (nightCfg?.annoyanceFillRate ?: 9.5f) * blanketFactor * kingBoost
+            val fillRate = (nightCfg?.annoyanceFillRate ?: 8.5f) * blanketFactor * kingBoost
             nextAnnoyance = (nextAnnoyance + fillRate * dt).coerceAtMost(100f)
 
             biteTickScore += dt * (1.6f * nextCombo)
@@ -522,6 +588,11 @@ class GameEngine(private val rng: Random = Random.Default) {
                 events.add(GameEvent.TeacherGroan)
             }
         } else {
+            // Annoyance Meter slowly decays after 0.6s grace pause when NOT holding — no camping!
+            if (nightCfg != null && nextNotHoldingDur >= 0.6f && nextAnnoyance > 0f) {
+                val decay = nightCfg.annoyanceDecayRate * seasonDecayMult
+                nextAnnoyance = (nextAnnoyance - decay * dt).coerceAtLeast(0f)
+            }
             buzzCooldown = 0.05f
             snoreCooldown -= dt
             if (snoreCooldown <= 0f && state.teacherState == TeacherState.SLEEPING) {
@@ -533,7 +604,8 @@ class GameEngine(private val rng: Random = Random.Default) {
         // Check Night Victory (Annoyance Meter reaches 100%!)
         if (nightCfg != null && nextAnnoyance >= 100f) {
             val stars = when {
-                nextHearts >= 3 -> 3
+                nextHearts >= state.maxHearts -> 3
+                state.maxHearts == 2 && nextHearts == 1 && !state.continueUsedThisRun -> 2
                 nextHearts == 2 -> 2
                 else -> 1
             }
@@ -549,6 +621,7 @@ class GameEngine(private val rng: Random = Random.Default) {
                     lastVictoryStars = stars,
                     isHalfwayVictory = nightCfg.isHalfwayBoss,
                     hearts = nextHearts,
+                    hasShieldBoost = false,
                     dawnProgress = 1f,
                     clockHour = 6,
                     clockMinute = 0,
@@ -575,6 +648,7 @@ class GameEngine(private val rng: Random = Random.Default) {
                 state = state.copy(
                     screen = GameScreen.GAME_OVER,
                     lostByDawnTimeout = true,
+                    hasShieldBoost = false,
                     clockHour = 6,
                     clockMinute = 0,
                     dawnProgress = 1f,
@@ -594,25 +668,22 @@ class GameEngine(private val rng: Random = Random.Default) {
                 lampRemaining -= dt
                 // Being caught HIGH in the bright ceiling beam exposes you! (Dive down to hide!)
                 if (newDepth < 0.30f && nextPancake <= 0f) {
-                    nextHearts = (nextHearts - 1).coerceAtLeast(0)
-                    nextPancake = 0.72f
-                    nextRedFlash = 0.45f
-                    nextShake = 0.032f
-                    lampOn = false
-                    lampCooldown = 7.5f
-                    events.add(GameEvent.Caught(isElectric = false))
-                    nextPopups = nextPopups + FloatingPopup(
-                        id = nextId++,
-                        text = "SPOTTED!",
-                        subText = "HOLD TO DUCK LAMP!",
-                        x = 0.5f,
-                        y = 0.30f,
-                        duration = 0.9f,
-                        style = PopupStyle.LAMP_WARN
+                    applyPlayerHit(
+                        hitX = 0.5f,
+                        hitY = 0.34f,
+                        isElectric = false,
+                        caughtText = "SPOTTED!",
+                        caughtSub = "HOLD TO DUCK LAMP!",
+                        popupStyle = PopupStyle.LAMP_WARN,
+                        hitPancakeDur = 0.72f,
+                        shakeAmt = 0.032f,
+                        flashAmt = 0.45f
                     )
+                    lampOn = false
+                    lampCooldown = (5.6f / speedScale).coerceAtLeast(3.2f)
                 } else if (lampRemaining <= 0f) {
                     lampOn = false
-                    lampCooldown = rng.nextFloat() * 3.5f + 6.5f
+                    lampCooldown = ((rng.nextFloat() * 2.5f + 5.2f) / speedScale).coerceAtLeast(3.0f)
                 }
             } else if (lampWarn) {
                 lampWarnRemaining -= dt
@@ -626,14 +697,14 @@ class GameEngine(private val rng: Random = Random.Default) {
                 lampCooldown -= dt
                 if (lampCooldown <= 0f) {
                     lampWarn = true
-                    lampWarnRemaining = 0.95f
+                    lampWarnRemaining = if ((nightCfg?.number ?: 5) >= 5) 0.76f else 0.90f
                     nextPopups = nextPopups + FloatingPopup(
                         id = nextId++,
                         text = "LAMP!",
                         subText = "DIVE LOW!",
                         x = 0.74f,
                         y = 0.32f,
-                        duration = 0.85f,
+                        duration = 0.80f,
                         style = PopupStyle.LAMP_WARN
                     )
                 }
@@ -647,13 +718,13 @@ class GameEngine(private val rng: Random = Random.Default) {
         if (hasSmoke) {
             smokeSpawnCooldown -= dt
             if (smokeSpawnCooldown <= 0f) {
-                smokeSpawnCooldown = rng.nextFloat() * 1.4f + 2.6f
+                smokeSpawnCooldown = ((rng.nextFloat() * 1.1f + 1.9f) / speedScale).coerceAtLeast(1.15f)
                 smokeList = smokeList + SmokeRing(
                     id = nextId++,
                     x = 0.42f + rng.nextFloat() * 0.16f,
                     y = 0.74f,
                     radius = 0.095f + rng.nextFloat() * 0.025f,
-                    speed = 0.18f + rng.nextFloat() * 0.05f
+                    speed = 0.20f + rng.nextFloat() * 0.06f
                 )
             }
             smokeList = smokeList.mapNotNull { ring ->
@@ -664,28 +735,26 @@ class GameEngine(private val rng: Random = Random.Default) {
                 hypot(newPlayerX - ring.x, newPlayerY - ring.y) < ring.radius * 0.95f
             }
             if (inSmoke && nextPancake <= 0f) {
-                smokeExposure = (smokeExposure + dt * 1.35f).coerceAtMost(1f)
-                if (smokeExposure >= 0.45f && state.smokeExposure < 0.45f) {
+                smokeExposure = (smokeExposure + dt * 1.55f).coerceAtMost(1f)
+                if (smokeExposure >= 0.42f && state.smokeExposure < 0.42f) {
                     events.add(GameEvent.SmokeWarn)
                 }
                 if (smokeExposure >= 1f) {
                     smokeExposure = 0f
-                    nextHearts = (nextHearts - 1).coerceAtLeast(0)
-                    nextPancake = 0.65f
-                    nextRedFlash = 0.38f
-                    events.add(GameEvent.Caught(isElectric = false))
-                    nextPopups = nextPopups + FloatingPopup(
-                        id = nextId++,
-                        text = "COUGH!",
-                        subText = "SMOKE COIL!",
-                        x = newPlayerX,
-                        y = (newPlayerY - 0.08f).coerceAtLeast(0.22f),
-                        duration = 0.85f,
-                        style = PopupStyle.SMOKE_WARN
+                    applyPlayerHit(
+                        hitX = newPlayerX,
+                        hitY = newPlayerY,
+                        isElectric = false,
+                        caughtText = "COUGH!",
+                        caughtSub = "SMOKE COIL!",
+                        popupStyle = PopupStyle.SMOKE_WARN,
+                        hitPancakeDur = 0.65f,
+                        shakeAmt = 0.026f,
+                        flashAmt = 0.38f
                     )
                 }
             } else {
-                smokeExposure = (smokeExposure - dt * 1.1f).coerceAtLeast(0f)
+                smokeExposure = (smokeExposure - dt * 1.0f).coerceAtLeast(0f)
             }
         }
 
@@ -746,36 +815,34 @@ class GameEngine(private val rng: Random = Random.Default) {
                     }
                 }
                 CatState.WARNING -> {
+                    val catWarnDur = if ((nightCfg?.number ?: 5) >= 9) 0.54f else 0.64f
                     catTimer += dt
-                    catProg = (catTimer / 0.72f).coerceIn(0f, 1f)
-                    if (catTimer >= 0.72f) {
+                    catProg = (catTimer / catWarnDur).coerceIn(0f, 1f)
+                    if (catTimer >= catWarnDur) {
                         catState = CatState.SWIPE
                         catTimer = 0f
-                        if (newDepth >= 0.48f && nextPancake <= 0f) {
-                            nextHearts = (nextHearts - 1).coerceAtLeast(0)
-                            nextPancake = 0.72f
-                            nextRedFlash = 0.42f
-                            nextShake = 0.030f
-                            events.add(GameEvent.Caught(false))
-                            nextPopups = nextPopups + FloatingPopup(
-                                id = nextId++,
-                                text = "HISSS!",
-                                subText = "CAT SWIPE!",
-                                x = 0.34f,
-                                y = 0.46f,
-                                duration = 0.85f,
-                                style = PopupStyle.CAT_SWIPE
+                        if (newDepth >= 0.46f && nextPancake <= 0f) {
+                            applyPlayerHit(
+                                hitX = 0.38f,
+                                hitY = 0.48f,
+                                isElectric = false,
+                                caughtText = "HISSS!",
+                                caughtSub = "CAT SWIPE!",
+                                popupStyle = PopupStyle.CAT_SWIPE,
+                                hitPancakeDur = 0.72f,
+                                shakeAmt = 0.030f,
+                                flashAmt = 0.42f
                             )
                         }
                     }
                 }
                 CatState.SWIPE -> {
                     catTimer += dt
-                    catProg = (catTimer / 0.32f).coerceIn(0f, 1f)
-                    if (catTimer >= 0.32f) {
+                    catProg = (catTimer / 0.30f).coerceIn(0f, 1f)
+                    if (catTimer >= 0.30f) {
                         catState = CatState.SLEEPING
                         catProg = 0f
-                        catCooldown = rng.nextFloat() * 3.0f + 4.8f
+                        catCooldown = ((rng.nextFloat() * 2.0f + 3.6f) / speedScale).coerceAtLeast(2.2f)
                     }
                 }
             }
@@ -801,20 +868,20 @@ class GameEngine(private val rng: Random = Random.Default) {
             stateTimer = 0f
             when (tState) {
                 TeacherState.SLEEPING -> {
-                    val fakeChance = nightCfg?.fakeTwitchChance ?: 0.22f
+                    val fakeChance = nightCfg?.fakeTwitchChance ?: 0.28f
                     if (rng.nextFloat() < fakeChance && state.annoyancePct < 92f) {
                         tState = TeacherState.FAKE_TWITCH
-                        stateDuration = 0.68f
+                        stateDuration = (0.62f / speedScale).coerceAtLeast(0.42f)
                     } else {
                         tState = TeacherState.TWITCH
-                        stateDuration = (0.48f / speedScale).coerceAtLeast(0.28f)
+                        stateDuration = (0.42f / speedScale).coerceAtLeast(0.24f)
                         events.add(GameEvent.TeacherGroan)
                     }
                 }
 
                 TeacherState.FAKE_TWITCH -> {
                     tState = TeacherState.SLEEPING
-                    stateDuration = (rng.nextFloat() * 0.7f + 0.9f) / speedScale
+                    stateDuration = ((rng.nextFloat() * 0.6f + 0.72f) / speedScale).coerceAtLeast(0.45f)
                     nextPopups = nextPopups + FloatingPopup(
                         id = nextId++,
                         text = "FAKE!",
@@ -829,40 +896,39 @@ class GameEngine(private val rng: Random = Random.Default) {
                     tState = TeacherState.WIND_UP
                     strikeSideRight = rng.nextBoolean()
                     baitedDodgeInWindUp = false
-                    stateDuration = ((nightCfg?.windUpDurationSec ?: 0.70f) / speedScale).coerceAtLeast(0.42f)
+                    stateDuration = ((nightCfg?.windUpDurationSec ?: 0.64f) / speedScale).coerceAtLeast(0.34f)
                 }
 
                 TeacherState.WIND_UP -> {
                     tState = TeacherState.STRIKE
                     stateDuration = 0.24f
                     val isElectric = currentWeapon == AttackWeapon.ELECTRIC_RACKET
+                    val hitDepthThreshold = if (isElectric) 0.40f else 0.46f
 
-                    if (newDepth >= 0.46f && nextPancake <= 0f) {
-                        // CAUGHT! Squashed pancake puff!
-                        nextHearts = (nextHearts - 1).coerceAtLeast(0)
-                        nextPancake = 0.85f
-                        nextStreak = 0
-                        nextCombo = 1
-                        nextHoldDur = 0f
-                        nextRedFlash = 0.48f
-                        nextShake = 0.036f
-                        nextBedBounce = 0.85f
-                        events.add(GameEvent.Caught(isElectric))
-                        nextParticles = nextParticles + spawnStarBurst(newPlayerX, newPlayerY, 10, if (isElectric) 4 else 3)
-                        nextPopups = nextPopups + FloatingPopup(
-                            id = nextId++,
-                            text = if (isElectric) "ZAPPED!!" else "SQUASHED!",
-                            subText = "-1 MAGIC WING",
-                            x = newPlayerX,
-                            y = (newPlayerY - 0.09f).coerceAtLeast(0.24f),
-                            duration = 0.95f,
-                            style = PopupStyle.CAUGHT
+                    if (newDepth >= hitDepthThreshold && nextPancake <= 0f) {
+                        // CAUGHT (or Shield Blocked)!
+                        if (!nextHasShield) {
+                            nextStreak = 0
+                            nextCombo = 1
+                            nextHoldDur = 0f
+                            nextBedBounce = 0.85f
+                        }
+                        applyPlayerHit(
+                            hitX = newPlayerX,
+                            hitY = newPlayerY,
+                            isElectric = isElectric,
+                            caughtText = if (isElectric) "ZAPPED!!" else "SQUASHED!",
+                            caughtSub = "-1 MAGIC WING",
+                            popupStyle = PopupStyle.CAUGHT,
+                            hitPancakeDur = 0.85f,
+                            shakeAmt = 0.036f,
+                            flashAmt = 0.48f
                         )
                     } else if (baitedDodgeInWindUp) {
                         // PERFECT SELF-SLAP!! Teacher smacks his own face!
                         val bonus = if (isElectric) 8 else 5
                         val kingBoost = if (state.useGoldenKingSkin) 1.25f else 1f
-                        val meterBoost = (nightCfg?.selfSlapBonusPct ?: 16f) * kingBoost
+                        val meterBoost = (nightCfg?.selfSlapBonusPct ?: 14f) * kingBoost
                         nextScore += bonus
                         nextSelfSlaps += 1
                         nextStreak += 1
@@ -897,25 +963,25 @@ class GameEngine(private val rng: Random = Random.Default) {
                 }
 
                 TeacherState.STRIKE -> {
-                    val doubleChance = if (nightCfg?.doubleSwing == true || state.score >= 35) 0.48f else 0f
+                    val doubleChance = if (nightCfg?.doubleSwing == true || state.score >= 30) 0.58f else 0f
                     if (!secondSwingQueued && rng.nextFloat() < doubleChance) {
                         secondSwingQueued = true
                         tState = TeacherState.WIND_UP
                         strikeSideRight = !strikeSideRight
                         baitedDodgeInWindUp = false
-                        stateDuration = 0.48f
+                        stateDuration = (0.40f / speedScale).coerceAtLeast(0.28f)
                     } else {
                         secondSwingQueued = false
                         tState = TeacherState.SELF_SLAP_STUN
-                        stateDuration = 0.55f
+                        stateDuration = (0.46f / speedScale).coerceAtLeast(0.32f)
                     }
                 }
 
                 TeacherState.SELF_SLAP_STUN -> {
                     tState = TeacherState.SLEEPING
-                    val minS = nightCfg?.baseSleepMinSec ?: 1.1f
-                    val maxS = nightCfg?.baseSleepMaxSec ?: 1.8f
-                    stateDuration = ((minS + rng.nextFloat() * (maxS - minS)) / speedScale).coerceAtLeast(0.68f)
+                    val minS = nightCfg?.baseSleepMinSec ?: 0.95f
+                    val maxS = nightCfg?.baseSleepMaxSec ?: 1.55f
+                    stateDuration = ((minS + rng.nextFloat() * (maxS - minS)) / speedScale).coerceAtLeast(0.42f)
                 }
             }
         }
@@ -927,6 +993,7 @@ class GameEngine(private val rng: Random = Random.Default) {
                 state = state.copy(
                     screen = GameScreen.GAME_OVER,
                     hearts = 0,
+                    hasShieldBoost = false,
                     lostByDawnTimeout = false,
                     isHolding = false,
                     score = nextScore,
@@ -963,11 +1030,13 @@ class GameEngine(private val rng: Random = Random.Default) {
                 playerDepth = newDepth,
                 pancakeTimer = nextPancake,
                 annoyancePct = nextAnnoyance,
+                notHoldingDuration = nextNotHoldingDur,
                 score = nextScore,
                 isNewBest = isNewBest,
                 holdDurationCurrent = nextHoldDur,
                 comboMultiplier = nextCombo,
                 hearts = nextHearts,
+                hasShieldBoost = nextHasShield,
                 selfSlapStreak = nextStreak,
                 bestSelfSlapStreakThisRun = nextBestStreak,
                 selfSlapsThisRun = nextSelfSlaps,

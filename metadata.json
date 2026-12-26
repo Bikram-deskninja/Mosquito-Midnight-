@@ -1,0 +1,6 @@
+{
+  "name": "Mosquito Midnight",
+  "description": "Hilarious 1-finger arcade reflex game: slap buzzing mosquitoes off a sleeping guy at 2 AM before you lose your patience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

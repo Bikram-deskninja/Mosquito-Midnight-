@@ -1,0 +1,52 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Core Midnight Bedroom Palette
+val MidnightDeep = Color(0xFF0A0D1E)
+val MidnightWallTop = Color(0xFF121633)
+val MidnightWallBottom = Color(0xFF1E224A)
+val MidnightSurface = Color(0xFF1A1F42)
+val MidnightSurfaceHigh = Color(0xFF252C5A)
+val MidnightOutline = Color(0xFF3E4885)
+val InkBlack = Color(0xFF0B0E20)
+
+// Moonlight & Sky Progression (2 AM -> 6 AM Dawn)
+val MoonGlow = Color(0xFFDCEAFF)
+val MoonBlue = Color(0xFF8CB4FF)
+val NightSkyTop = Color(0xFF080C24)
+val NightSkyBottom = Color(0xFF1D2C5C)
+val DawnSkyTop = Color(0xFF4F3E7A)
+val DawnSkyBottom = Color(0xFFFFA578)
+
+// Accent Colors (Comic High-Energy)
+val AlarmRed = Color(0xFFFF4D6D)
+val AlarmRedGlow = Color(0x66FF4D6D)
+val PerfectMint = Color(0xFF2EE6C5)
+val PerfectMintDark = Color(0xFF0F9F87)
+val GoodAmber = Color(0xFFFFB74D)
+val GoldenVip = Color(0xFFFFE047)
+val GoldenVipDeep = Color(0xFFFFA000)
+val SlapPink = Color(0xFFFF6B81)
+val BossCrimson = Color(0xFFFF2E55)
+val FakeOutPurple = Color(0xFFB388FF)
+val CreamWhite = Color(0xFFF6F4FF)
+val MutedLavender = Color(0xFFA9B2E0)
+
+// Character & Bedroom Colors
+val SkinBase = Color(0xFFFFCFA8)
+val SkinShadow = Color(0xFFE7AA7E)
+val SkinBlush = Color(0xFFFF6E7D)
+val SkinAngry = Color(0xFFFF8F8A)
+val HairDark = Color(0xFF2B2338)
+val PajamaBlue = Color(0xFF4A66B0)
+val PajamaStripe = Color(0xFF3A5294)
+val PillowLight = Color(0xFFE6E8F7)
+val PillowShade = Color(0xFFC2C8E4)
+val BlanketTop = Color(0xFF354580)
+val BlanketDeep = Color(0xFF232F5C)
+val BlanketAccent = Color(0xFF4E62A8)
+val WoodDark = Color(0xFF3A2835)
+val WoodMid = Color(0xFF533949)
+val LampShadeWarm = Color(0xFFFFD89C)
+val LampGlow = Color(0x44FFBE6B)

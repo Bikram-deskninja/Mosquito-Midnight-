@@ -1,0 +1,263 @@
+package com.example.game
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import com.example.R
+
+enum class GameScreen {
+    TITLE,
+    NIGHT_SELECT,
+    PLAYING,
+    PAUSED,
+    NIGHT_VICTORY,
+    CLASSROOM_ENDING,
+    GAME_OVER
+}
+
+enum class TeacherState {
+    SLEEPING,
+    TWITCH,
+    FAKE_TWITCH,
+    WIND_UP,
+    STRIKE,
+    SELF_SLAP_STUN
+}
+
+enum class BiteSpot(val relX: Float, val relY: Float) {
+    FOREHEAD(0.0f, -0.45f),
+    LEFT_CHEEK(-0.46f, 0.12f),
+    RIGHT_CHEEK(0.46f, 0.12f),
+    NOSE(0.0f, 0.04f)
+}
+
+enum class CatState {
+    SLEEPING,
+    WARNING,
+    SWIPE
+}
+
+@Immutable
+data class SmokeRing(
+    val id: Long,
+    val x: Float, // normalized 0..1
+    val y: Float,
+    val radius: Float,
+    val speed: Float,
+    val alpha: Float = 0.78f
+)
+
+@Immutable
+data class RainDrop(
+    val x: Float,
+    val y: Float,
+    val speed: Float,
+    val length: Float
+)
+
+@Immutable
+data class Particle(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val size: Float,
+    val rotation: Float,
+    val vRot: Float,
+    val life: Float,
+    val maxLife: Float,
+    val kind: ParticleKind,
+    val colorIndex: Int
+)
+
+enum class ParticleKind {
+    STAR,
+    SPARK,
+    STEAM,
+    ZAP,
+    FEATHER
+}
+
+@Immutable
+data class ConfettiPiece(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val width: Float,
+    val height: Float,
+    val angle: Float,
+    val spin: Float,
+    val colorIndex: Int
+)
+
+@Immutable
+data class FloatingPopup(
+    val id: Long,
+    val text: String,
+    val subText: String? = null,
+    val x: Float,
+    val y: Float,
+    val age: Float = 0f,
+    val duration: Float = 0.9f,
+    val style: PopupStyle
+)
+
+enum class PopupStyle {
+    SELF_SLAP,
+    ELECTRIC_BONUS,
+    CAUGHT,
+    FAKE_TRICK,
+    LAMP_WARN,
+    SMOKE_WARN,
+    HEART_REVIVE,
+    HALFWAY_BOSS,
+    CAT_SWIPE
+}
+
+@Immutable
+data class ZzzBubble(
+    val id: Long,
+    val offsetX: Float,
+    val progress: Float,
+    val scale: Float
+)
+
+@Immutable
+data class TrailDot(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val life: Float,
+    val maxLife: Float = 0.28f
+)
+
+@StringRes
+fun breakdownQuoteResForNight(nightNumber: Int): Int = when (nightNumber) {
+    1 -> R.string.breakdown_1
+    2 -> R.string.breakdown_2
+    3 -> R.string.breakdown_3
+    4 -> R.string.breakdown_4
+    5 -> R.string.breakdown_5
+    6 -> R.string.breakdown_6
+    7 -> R.string.breakdown_7
+    8 -> R.string.breakdown_8
+    else -> R.string.breakdown_9
+}
+
+@Immutable
+data class GameUiState(
+    val screen: GameScreen = GameScreen.TITLE,
+    val gameMode: GameMode = GameMode.CAMPAIGN_NIGHT,
+    val currentNightNumber: Int = 1,
+    val campaignRunNight: Int = 1,
+    val highestUnlockedNight: Int = 1,
+    val nightStarsMap: Map<Int, Int> = emptyMap(),
+    val lastVictoryStars: Int = 0,
+    val unlockedEndlessJustNow: Boolean = false,
+    val unlockedGoldenKingJustNow: Boolean = false,
+    val isGoldenKingUnlocked: Boolean = false,
+    val useGoldenKingSkin: Boolean = false,
+    val totalSelfSlapsAllTime: Int = 0,
+    val totalStarsAllTime: Int = 0,
+    val isHalfwayVictory: Boolean = false,
+    val breakdownTimer: Float = 0f,
+    val showVictoryCard: Boolean = false,
+    val endingBeat: Int = 0,
+    val showStory: Boolean = false,
+    val showTutorial: Boolean = false,
+    val tipBannerText: String? = null,
+    val tipBannerAge: Float = 0f,
+    // Player (Mosquito Boy)
+    val isHolding: Boolean = false,
+    val playerX: Float = 0.50f,
+    val playerY: Float = 0.22f, // 0.22 = safe ceiling shadows, 0.53 = biting face
+    val playerDepth: Float = 0f, // 0 = ceiling, 1 = on face
+    val wingPhase: Float = 0f,
+    val pancakeTimer: Float = 0f, // > 0 when squashed flat
+    val biteSpot: BiteSpot = BiteSpot.NOSE,
+    // Meter, Score & Progression
+    val annoyancePct: Float = 0f, // 0..100% -> reaching 100% wins the Night!
+    val score: Int = 0,
+    val bestScore: Int = 0,
+    val endlessBestSelfSlapStreak: Int = 0,
+    val selfSlapStreak: Int = 0,
+    val bestSelfSlapStreakThisRun: Int = 0,
+    val selfSlapsThisRun: Int = 0,
+    val comboMultiplier: Int = 1,
+    val holdDurationCurrent: Float = 0f,
+    val hearts: Int = 3,
+    val maxHearts: Int = 3,
+    val isMuted: Boolean = false,
+    val isMusicEnabled: Boolean = true,
+    val isNewBest: Boolean = false,
+    val continueUsedThisRun: Boolean = false,
+    val adStatusMessage: String? = null,
+    val isAdShowing: Boolean = false,
+    val lostByDawnTimeout: Boolean = false,
+    @StringRes val gameOverQuoteRes: Int = R.string.quote_1,
+    // Teacher AI & Visuals
+    val teacherState: TeacherState = TeacherState.SLEEPING,
+    val teacherStateProgress: Float = 0f, // 0..1 inside current state
+    val weapon: AttackWeapon = AttackWeapon.HAND,
+    val strikeSideRight: Boolean = true,
+    val redHandprintAlpha: Float = 0f,
+    val redHandprintSpot: BiteSpot = BiteSpot.RIGHT_CHEEK,
+    val blanketFortProgress: Float = 0f, // 0..1 (Night 6)
+    // Clock & Atmosphere
+    val nightElapsedSec: Float = 0f,
+    val nightDurationSec: Float = 42f,
+    val clockHour: Int = 2,
+    val clockMinute: Int = 0,
+    val dawnProgress: Float = 0f,
+    val worldTime: Float = 0f,
+    val fanAngle: Float = 0f,
+    val breathPhase: Float = 0f,
+    // Twists
+    val lampWarning: Boolean = false,
+    val lampOn: Boolean = false,
+    val smokeEnabled: Boolean = false,
+    val smokeRings: List<SmokeRing> = emptyList(),
+    val smokeExposure: Float = 0f, // 0..1 danger meter when lingering in green smoke
+    val isPowerCut: Boolean = false,
+    val blackoutDarkness: Float = 0f,
+    val thunderFlashAlpha: Float = 0f,
+    val rainEnabled: Boolean = false,
+    val rainDrops: List<RainDrop> = emptyList(),
+    val catPresent: Boolean = false,
+    val catState: CatState = CatState.SLEEPING,
+    val catStateProgress: Float = 0f,
+    // Feedback & Juice
+    val screenShakeX: Float = 0f,
+    val screenShakeY: Float = 0f,
+    val screenShakeIntensity: Float = 0f,
+    val bedBounce: Float = 0f,
+    val redFlashAlpha: Float = 0f,
+    val goldFlashAlpha: Float = 0f,
+    val particles: List<Particle> = emptyList(),
+    val trailDots: List<TrailDot> = emptyList(),
+    val popups: List<FloatingPopup> = emptyList(),
+    val zzzBubbles: List<ZzzBubble> = emptyList(),
+    val confetti: List<ConfettiPiece> = emptyList(),
+    val classroomEndingTime: Float = 0f
+) {
+    val isEndlessUnlocked: Boolean
+        get() = highestUnlockedNight >= 4
+
+    val timeProgress: Float
+        get() = if (gameMode == GameMode.CAMPAIGN_NIGHT && nightDurationSec > 0f) {
+            (nightElapsedSec / nightDurationSec).coerceIn(0f, 1f)
+        } else 0f
+
+    val formattedClock: String
+        get() {
+            val h12 = if (clockHour == 0) 12 else if (clockHour > 12) clockHour - 12 else clockHour
+            return String.format("%02d:%02d AM", h12, clockMinute.coerceIn(0, 59))
+        }
+
+    val canShowContinueAd: Boolean
+        get() = screen == GameScreen.GAME_OVER &&
+            !continueUsedThisRun &&
+            (gameMode == GameMode.CAMPAIGN_NIGHT || score >= 5)
+}

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -36,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.game.GameScreen
 import com.example.game.GameViewModel
+import com.example.game.PowerUpType
 import com.example.ui.canvas.BedroomSceneCanvas
 import com.example.ui.canvas.MosquitoLayerCanvas
 import com.example.ui.screens.ClassroomEndingOverlay
@@ -101,6 +103,12 @@ fun MosquitoMidnightApp(
         }
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.toastEvents.collect { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     // Back navigation across overlays and secondary screens
     val overlayOpen = state.showStory || state.showTutorial
     BackHandler(enabled = state.showStory) {
@@ -129,6 +137,11 @@ fun MosquitoMidnightApp(
     }
 
     val canvasCd = stringResource(R.string.cd_game_canvas)
+    val onPowerUpClick: (PowerUpType) -> Unit = { type ->
+        viewModel.onTriggerPowerUpAd(type, activity) { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Layer 1: Animated bedroom, Strict Teacher, lamp cone, rain, cat & blackout
@@ -147,13 +160,14 @@ fun MosquitoMidnightApp(
         )
 
         // Layer 3: Pure 1-finger HOLD to bite / RELEASE to dodge gesture layer
+        // requireUnconsumed = true prevents taps on the bottom 5 power-up buttons or HUD controls from diving onto the teacher.
         if (state.screen == GameScreen.PLAYING && !overlayOpen) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            awaitFirstDown(requireUnconsumed = true)
                             viewModel.onHoldChange(true)
                             waitForUpOrCancellation()
                             viewModel.onHoldChange(false)
@@ -173,7 +187,7 @@ fun MosquitoMidnightApp(
                 onStoryClick = viewModel::onShowStory,
                 onTutorialClick = viewModel::onShowTutorial,
                 onToggleMute = viewModel::onToggleMute,
-                onToggleGoldenKing = viewModel::onToggleGoldenKingSkin,
+                onSelectSkin = viewModel::onSelectSkin,
                 onWatchShieldAdClick = { viewModel.onWatchShieldBoostAd(activity) }
             )
 
@@ -189,17 +203,29 @@ fun MosquitoMidnightApp(
             GameScreen.PLAYING -> GameplayHud(
                 state = state,
                 onToggleMute = viewModel::onToggleMute,
-                onPauseClick = viewModel::onPause
+                onPauseClick = viewModel::onPause,
+                onPowerUpClick = onPowerUpClick
             )
 
-            GameScreen.PAUSED -> PauseOverlay(
-                state = state,
-                onResumeClick = viewModel::onResume,
-                onRetryClick = viewModel::onRetryCurrent,
-                onHomeClick = viewModel::onGoHome,
-                onToggleMute = viewModel::onToggleMute,
-                onToggleMusic = viewModel::onToggleMusic
-            )
+            GameScreen.PAUSED -> {
+                if (state.isPausedForPowerUpAd) {
+                    GameplayHud(
+                        state = state,
+                        onToggleMute = viewModel::onToggleMute,
+                        onPauseClick = viewModel::onPause,
+                        onPowerUpClick = onPowerUpClick
+                    )
+                } else {
+                    PauseOverlay(
+                        state = state,
+                        onResumeClick = viewModel::onResume,
+                        onRetryClick = viewModel::onRetryCurrent,
+                        onHomeClick = viewModel::onGoHome,
+                        onToggleMute = viewModel::onToggleMute,
+                        onToggleMusic = viewModel::onToggleMusic
+                    )
+                }
+            }
 
             GameScreen.NIGHT_VICTORY -> NightVictoryOverlay(
                 state = state,

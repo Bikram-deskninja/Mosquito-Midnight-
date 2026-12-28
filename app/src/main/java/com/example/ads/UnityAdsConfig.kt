@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object UnityAdsConfig {
     const val GAME_ID = "800560904"
     const val REWARDED_PLACEMENT_ID = "Rewarded_Android"
-    const val TEST_MODE = false
+    const val TEST_MODE = true
     const val NOT_READY_MESSAGE = "Ad not ready yet, please try again."
 
     fun isPlaceholderGameId(): Boolean =

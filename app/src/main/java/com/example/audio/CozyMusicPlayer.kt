@@ -43,6 +43,9 @@ class CozyMusicPlayer {
     private var isDucked: Boolean = false
 
     @Volatile
+    private var isHighTension: Boolean = false
+
+    @Volatile
     private var audioTrack: AudioTrack? = null
 
     @Volatile
@@ -114,14 +117,18 @@ class CozyMusicPlayer {
                         }
                     }
 
-                    val targetGain = if (isDucked) DUCKED_VOLUME else BASE_VOLUME
+                    val targetGain = when {
+                        isDucked -> DUCKED_VOLUME
+                        isHighTension -> TENSION_VOLUME
+                        else -> BASE_VOLUME
+                    }
                     currentGain += (targetGain - currentGain) * 0.14f
 
                     for (i in 0 until CHUNK_SAMPLES) {
                         val s = (pcm[cursor] * currentGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                         chunk[i] = s.toShort()
-                        cursor++
-                        if (cursor >= pcm.size) cursor = 0
+                        cursor += if (isHighTension && (i % 12 == 0)) 2 else 1
+                        if (cursor >= pcm.size) cursor %= pcm.size
                     }
 
                     try {
@@ -159,6 +166,10 @@ class CozyMusicPlayer {
 
     fun setDucked(ducked: Boolean) {
         isDucked = ducked
+    }
+
+    fun setHighTension(high: Boolean) {
+        isHighTension = high
     }
 
     fun release() {
@@ -436,6 +447,7 @@ class CozyMusicPlayer {
         private const val CHUNK_SAMPLES = 1024
         private const val BPM = 76.0
         private const val BASE_VOLUME = 0.28f
+        private const val TENSION_VOLUME = 0.36f
         private const val DUCKED_VOLUME = 0.12f
     }
 }

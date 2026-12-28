@@ -47,19 +47,36 @@ class UnityAdsManager(private val appContext: Context) {
     @Volatile
     private var isInitializing = false
 
+    @Volatile
+    private var lastErrorDetail: String? = null
+
+    fun ensureLoaded() {
+        if (!isInitialized) {
+            if (!isInitializing) initialize()
+        } else if (_adState.value != RewardedAdState.READY &&
+            _adState.value != RewardedAdState.LOADING &&
+            _adState.value != RewardedAdState.SHOWING
+        ) {
+            loadRewardedAd(preserveLastError = true)
+        }
+    }
+
     fun initialize() {
         if (isInitialized || isInitializing) return
         if (UnityAdsConfig.isPlaceholderGameId()) {
-            Log.d(TAG, "Unity Ads Game ID is still placeholder; running in safe offline fallback.")
+            lastErrorDetail = "Init error [INVALID_ARGUMENT]: Placeholder Game ID"
+            Log.d(TAG, lastErrorDetail ?: "")
             _adState.value = RewardedAdState.UNAVAILABLE
             return
         }
         if (!hasNetworkConnection()) {
+            lastErrorDetail = "Init error [NO_NETWORK]: No internet connection"
             _adState.value = RewardedAdState.UNAVAILABLE
             return
         }
 
         isInitializing = true
+        lastErrorDetail = null
         _adState.value = RewardedAdState.LOADING
         try {
             UnityAds.initialize(
@@ -70,6 +87,7 @@ class UnityAdsManager(private val appContext: Context) {
                     override fun onInitializationComplete() {
                         isInitializing = false
                         isInitialized = true
+                        lastErrorDetail = null
                         Log.d(TAG, "Unity Ads initialization complete")
                         loadRewardedAd()
                     }
@@ -80,7 +98,9 @@ class UnityAdsManager(private val appContext: Context) {
                     ) {
                         isInitializing = false
                         isInitialized = false
-                        Log.w(TAG, "Unity Ads init failed: $error - $message")
+                        val detail = "Init error [$error]: ${message.ifBlank { "unknown" }}"
+                        lastErrorDetail = detail
+                        Log.w(TAG, detail)
                         _adState.value = RewardedAdState.UNAVAILABLE
                     }
                 }
@@ -88,22 +108,36 @@ class UnityAdsManager(private val appContext: Context) {
         } catch (t: Throwable) {
             isInitializing = false
             isInitialized = false
-            Log.w(TAG, "Unity Ads init threw exception", t)
+            val detail = "Init error [${t.javaClass.simpleName}]: ${t.message ?: "exception"}"
+            lastErrorDetail = detail
+            Log.w(TAG, detail, t)
             _adState.value = RewardedAdState.UNAVAILABLE
         }
     }
 
-    fun loadRewardedAd() {
-        if (!isInitialized || UnityAdsConfig.isPlaceholderGameId()) {
+    fun loadRewardedAd(preserveLastError: Boolean = false) {
+        if (!isInitialized) {
+            if (lastErrorDetail == null) {
+                lastErrorDetail = "Load error [NOT_INITIALIZED]: Unity Ads not initialized"
+            }
+            _adState.value = RewardedAdState.UNAVAILABLE
+            return
+        }
+        if (UnityAdsConfig.isPlaceholderGameId()) {
+            lastErrorDetail = "Load error [INVALID_ARGUMENT]: Placeholder Game ID"
             _adState.value = RewardedAdState.UNAVAILABLE
             return
         }
         if (!hasNetworkConnection()) {
+            lastErrorDetail = "Load error [NO_NETWORK]: No internet connection"
             _adState.value = RewardedAdState.UNAVAILABLE
             return
         }
         if (_adState.value == RewardedAdState.LOADING || _adState.value == RewardedAdState.READY) {
             return
+        }
+        if (!preserveLastError) {
+            lastErrorDetail = null
         }
         _adState.value = RewardedAdState.LOADING
         try {
@@ -112,6 +146,7 @@ class UnityAdsManager(private val appContext: Context) {
                 object : IUnityAdsLoadListener {
                     override fun onUnityAdsAdLoaded(placementId: String) {
                         Log.d(TAG, "Rewarded ad loaded: $placementId")
+                        lastErrorDetail = null
                         _adState.value = RewardedAdState.READY
                     }
 
@@ -120,13 +155,17 @@ class UnityAdsManager(private val appContext: Context) {
                         error: UnityAds.UnityAdsLoadError,
                         message: String
                     ) {
-                        Log.w(TAG, "Rewarded ad failed to load: $error - $message")
+                        val detail = "Load error [$error]: ${message.ifBlank { "unknown" }}"
+                        lastErrorDetail = detail
+                        Log.w(TAG, "$detail (placement=$placementId)")
                         _adState.value = RewardedAdState.UNAVAILABLE
                     }
                 }
             )
         } catch (t: Throwable) {
-            Log.w(TAG, "Unity Ads load threw exception", t)
+            val detail = "Load error [${t.javaClass.simpleName}]: ${t.message ?: "exception"}"
+            lastErrorDetail = detail
+            Log.w(TAG, detail, t)
             _adState.value = RewardedAdState.UNAVAILABLE
         }
     }
@@ -134,6 +173,7 @@ class UnityAdsManager(private val appContext: Context) {
     /**
      * Shows a Rewarded Video if ready.
      * Reward is granted ONLY when onUnityAdsShowComplete receives COMPLETED.
+     * Always reports the exact Unity Ads init/load/show error code and message on failure.
      */
     fun showRewardedAd(
         activity: Activity?,
@@ -142,22 +182,39 @@ class UnityAdsManager(private val appContext: Context) {
         onNotReady: (String) -> Unit
     ) {
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
-            onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+            onNotReady("Show error [INVALID_ACTIVITY]: Activity unavailable")
             return
         }
-        if (UnityAdsConfig.isPlaceholderGameId() || !hasNetworkConnection()) {
+        if (UnityAdsConfig.isPlaceholderGameId()) {
             _adState.value = RewardedAdState.UNAVAILABLE
-            onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+            onNotReady("Init error [INVALID_ARGUMENT]: Placeholder Game ID")
+            return
+        }
+        if (!hasNetworkConnection()) {
+            val detail = "Load error [NO_NETWORK]: No internet connection"
+            lastErrorDetail = detail
+            _adState.value = RewardedAdState.UNAVAILABLE
+            onNotReady(detail)
             return
         }
         if (!isInitialized) {
-            initialize()
-            onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+            val reason = lastErrorDetail ?: if (isInitializing) {
+                "Init status [INITIALIZING]: Please wait..."
+            } else {
+                "Init error [NOT_INITIALIZED]: Retrying init..."
+            }
+            if (!isInitializing) initialize()
+            onNotReady(reason)
             return
         }
         if (_adState.value != RewardedAdState.READY) {
-            loadRewardedAd()
-            onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+            val reason = lastErrorDetail ?: when (_adState.value) {
+                RewardedAdState.LOADING -> "Load status [LOADING]: Ad still loading..."
+                RewardedAdState.SHOWING -> "Show status [ALREADY_SHOWING]: Ad already active"
+                else -> "Load error [NOT_READY]: ${UnityAdsConfig.NOT_READY_MESSAGE}"
+            }
+            loadRewardedAd(preserveLastError = true)
+            onNotReady(reason)
             return
         }
 
@@ -173,10 +230,12 @@ class UnityAdsManager(private val appContext: Context) {
                         error: UnityAds.UnityAdsShowError,
                         message: String
                     ) {
-                        Log.w(TAG, "Rewarded ad show failed: $error - $message")
+                        val detail = "Show error [$error]: ${message.ifBlank { "unknown" }}"
+                        lastErrorDetail = detail
+                        Log.w(TAG, "$detail (placement=$placementId)")
                         _adState.value = RewardedAdState.UNAVAILABLE
-                        loadRewardedAd()
-                        onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+                        loadRewardedAd(preserveLastError = true)
+                        onNotReady(detail)
                     }
 
                     override fun onUnityAdsShowStart(placementId: String) {
@@ -192,6 +251,7 @@ class UnityAdsManager(private val appContext: Context) {
                         state: UnityAds.UnityAdsShowCompletionState
                     ) {
                         _adState.value = RewardedAdState.IDLE
+                        lastErrorDetail = null
                         val completed = placementId == UnityAdsConfig.REWARDED_PLACEMENT_ID &&
                             state == UnityAds.UnityAdsShowCompletionState.COMPLETED
                         if (completed) {
@@ -204,9 +264,12 @@ class UnityAdsManager(private val appContext: Context) {
                 }
             )
         } catch (t: Throwable) {
-            Log.w(TAG, "Unity Ads show threw exception", t)
+            val detail = "Show error [${t.javaClass.simpleName}]: ${t.message ?: "exception"}"
+            lastErrorDetail = detail
+            Log.w(TAG, detail, t)
             _adState.value = RewardedAdState.UNAVAILABLE
-            onNotReady(UnityAdsConfig.NOT_READY_MESSAGE)
+            loadRewardedAd(preserveLastError = true)
+            onNotReady(detail)
         }
     }
 

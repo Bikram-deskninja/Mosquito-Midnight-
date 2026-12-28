@@ -31,7 +31,11 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lock
@@ -69,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.GameUiState
+import com.example.game.MosquitoSkin
 import com.example.ui.components.TeacherResignationTracker
 import com.example.ui.theme.AlarmRed
 import com.example.ui.theme.BangersFontFamily
@@ -90,7 +95,7 @@ fun TitleScreen(
     onStoryClick: () -> Unit,
     onTutorialClick: () -> Unit,
     onToggleMute: () -> Unit,
-    onToggleGoldenKing: () -> Unit,
+    onSelectSkin: (MosquitoSkin) -> Unit,
     onWatchShieldAdClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -291,40 +296,14 @@ fun TitleScreen(
                     }
                 }
             }
-            if (state.isGoldenKingUnlocked) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    onClick = onToggleGoldenKing,
-                    shape = RoundedCornerShape(50),
-                    color = if (state.useGoldenKingSkin) GoldenVip else MidnightSurface.copy(alpha = 0.88f),
-                    border = BorderStroke(2.dp, GoldenVip),
-                    modifier = Modifier.height(48.dp).testTag("golden_king_toggle_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WorkspacePremium,
-                            contentDescription = stringResource(R.string.golden_king_name),
-                            tint = if (state.useGoldenKingSkin) InkBlack else GoldenVip,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(
-                                if (state.useGoldenKingSkin) R.string.golden_king_on else R.string.golden_king_off
-                            ),
-                            style = TextStyle(
-                                fontFamily = BangersFontFamily,
-                                fontSize = 18.sp,
-                                letterSpacing = 1.2.sp,
-                                color = if (state.useGoldenKingSkin) InkBlack else GoldenVip
-                            )
-                        )
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+            SkinSelectorBar(
+                state = state,
+                onSelectSkin = onSelectSkin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+            )
         }
 
         // Bottom controls: PLAY (highest unlocked Night) + NIGHTS + ENDLESS
@@ -488,6 +467,118 @@ fun TitleScreen(
                     color = GoldenVip.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkinSelectorBar(
+    state: GameUiState,
+    onSelectSkin: (MosquitoSkin) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val entries = listOf(
+        Triple(MosquitoSkin.CLASSIC, R.string.skin_classic, true to ""),
+        Triple(
+            MosquitoSkin.NEON,
+            R.string.skin_neon,
+            state.isNeonSkinUnlocked to "${state.totalPowerUpsUsed.coerceAtMost(5)}/5"
+        ),
+        Triple(
+            MosquitoSkin.PHANTOM,
+            R.string.skin_phantom,
+            state.isPhantomSkinUnlocked to "3x SLAP"
+        ),
+        Triple(
+            MosquitoSkin.GOLDEN_KING,
+            R.string.skin_golden_short,
+            state.isGoldenKingUnlocked to "N10"
+        )
+    )
+
+    Row(
+        modifier = modifier.testTag("title_skin_selector"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        entries.forEach { (skin, labelRes, status) ->
+            val (unlocked, reqShort) = status
+            val selected = state.selectedSkin == skin
+            val accent = when (skin) {
+                MosquitoSkin.CLASSIC -> PerfectMint
+                MosquitoSkin.NEON -> Color(0xFF00F5FF)
+                MosquitoSkin.PHANTOM -> Color(0xFFB388FF)
+                MosquitoSkin.GOLDEN_KING -> GoldenVip
+            }
+            val icon = when (skin) {
+                MosquitoSkin.CLASSIC -> Icons.Rounded.BugReport
+                MosquitoSkin.NEON -> Icons.Rounded.Bolt
+                MosquitoSkin.PHANTOM -> Icons.Rounded.AutoAwesome
+                MosquitoSkin.GOLDEN_KING -> Icons.Rounded.WorkspacePremium
+            }
+
+            Surface(
+                onClick = { onSelectSkin(skin) },
+                enabled = unlocked,
+                shape = RoundedCornerShape(14.dp),
+                color = when {
+                    selected -> accent.copy(alpha = 0.28f)
+                    unlocked -> MidnightSurface.copy(alpha = 0.86f)
+                    else -> MidnightDeep.copy(alpha = 0.72f)
+                },
+                border = BorderStroke(
+                    width = if (selected) 2.dp else 1.2.dp,
+                    color = when {
+                        selected -> accent
+                        unlocked -> accent.copy(alpha = 0.65f)
+                        else -> MidnightOutline.copy(alpha = 0.5f)
+                    }
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .testTag("skin_${skin.name.lowercase()}_button")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                !unlocked -> Icons.Rounded.Lock
+                                selected -> Icons.Rounded.CheckCircle
+                                else -> icon
+                            },
+                            contentDescription = stringResource(labelRes),
+                            tint = if (unlocked) accent else MutedLavender.copy(alpha = 0.55f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(labelRes),
+                            style = TextStyle(
+                                fontFamily = BangersFontFamily,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.5.sp,
+                                color = if (unlocked) (if (selected) CreamWhite else accent) else MutedLavender.copy(alpha = 0.6f)
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                    if (!unlocked && reqShort.isNotEmpty()) {
+                        Text(
+                            text = reqShort,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = MutedLavender.copy(alpha = 0.65f),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

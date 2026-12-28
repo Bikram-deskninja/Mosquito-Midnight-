@@ -260,21 +260,22 @@ fun GameOverOverlay(
                             onClick = if (isCampaign) onRetryFromNight1Click else onRetryClick,
                             shape = RoundedCornerShape(24.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isCampaign) AlarmRed else PerfectMint,
-                                contentColor = if (isCampaign) CreamWhite else InkBlack
+                                containerColor = PerfectMint,
+                                contentColor = InkBlack
                             ),
                             border = BorderStroke(3.dp, InkBlack),
-                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp, pressedElevation = 1.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(58.dp)
+                                .height(62.dp)
                                 .testTag("retry_button")
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(24.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(28.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
                             Text(
                                 text = stringResource(if (isCampaign) R.string.retry_from_night_1 else R.string.retry_button),
-                                style = TextStyle(fontFamily = BangersFontFamily, fontSize = if (isCampaign) 22.sp else 30.sp, letterSpacing = 1.4.sp),
+                                style = TextStyle(fontFamily = BangersFontFamily, fontSize = if (isCampaign) 24.sp else 32.sp, letterSpacing = 1.5.sp),
                                 maxLines = 1
                             )
                         }

@@ -27,11 +27,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,10 +59,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -86,7 +95,7 @@ fun TutorialOverlay(
     onStartPlaying: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val infinite = rememberInfiniteTransition(label = "tutorial_anim")
     val phase by infinite.animateFloat(
@@ -105,7 +114,7 @@ fun TutorialOverlay(
     val sleepingBed = ImageBitmap.imageResource(R.drawable.img_bedroom_sleeping)
     val awakeBed = ImageBitmap.imageResource(R.drawable.img_bedroom_awake)
     val mosquitoBmp = ImageBitmap.imageResource(R.drawable.img_mosquito_cutout)
-    val isLast = pagerState.currentPage == 2
+    val isLast = pagerState.currentPage == 3
 
     Box(
         modifier = modifier
@@ -139,7 +148,7 @@ fun TutorialOverlay(
                         border = BorderStroke(1.5.dp, MidnightOutline)
                     ) {
                         Text(
-                            text = "HOW TO PLAY · ${pagerState.currentPage + 1}/3",
+                            text = "HOW TO PLAY · ${pagerState.currentPage + 1}/4",
                             style = MaterialTheme.typography.labelLarge,
                             color = PerfectMint,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -161,51 +170,59 @@ fun TutorialOverlay(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(312.dp)
+                        .height(378.dp)
                 ) { page ->
-                    val (titleRes, bodyRes, accent) = when (page) {
-                        0 -> Triple(R.string.tutorial_1_title, R.string.tutorial_1_body, PerfectMint)
-                        1 -> Triple(R.string.tutorial_2_title, R.string.tutorial_2_body, AlarmRed)
-                        else -> Triple(R.string.tutorial_3_title, R.string.tutorial_3_body, GoldenVip)
-                    }
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MidnightDeep,
-                            border = BorderStroke(2.5.dp, accent.copy(alpha = 0.72f)),
+                    if (page == 3) {
+                        PowerUpsTutorialPage(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(190.dp)
+                                .fillMaxSize()
+                                .testTag("tutorial_powerups_page")
+                        )
+                    } else {
+                        val (titleRes, bodyRes, accent) = when (page) {
+                            0 -> Triple(R.string.tutorial_1_title, R.string.tutorial_1_body, PerfectMint)
+                            1 -> Triple(R.string.tutorial_2_title, R.string.tutorial_2_body, AlarmRed)
+                            else -> Triple(R.string.tutorial_3_title, R.string.tutorial_3_body, GoldenVip)
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                         ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                when (page) {
-                                    0 -> drawPhotoHoldDemo(sleepingBed, mosquitoBmp, phase, pulse)
-                                    1 -> drawPhotoReleaseDemo(awakeBed, mosquitoBmp, phase, pulse)
-                                    else -> drawPhotoSelfSlapDemo(awakeBed, mosquitoBmp, phase, pulse)
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MidnightDeep,
+                                border = BorderStroke(2.5.dp, accent.copy(alpha = 0.72f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp)
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    when (page) {
+                                        0 -> drawPhotoHoldDemo(sleepingBed, mosquitoBmp, phase, pulse)
+                                        1 -> drawPhotoReleaseDemo(awakeBed, mosquitoBmp, phase, pulse)
+                                        else -> drawPhotoSelfSlapDemo(awakeBed, mosquitoBmp, phase, pulse)
+                                    }
                                 }
                             }
+                            Text(
+                                text = stringResource(titleRes),
+                                style = TextStyle(
+                                    fontFamily = BangersFontFamily,
+                                    fontSize = 30.sp,
+                                    letterSpacing = 1.6.sp,
+                                    color = accent
+                                ),
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = stringResource(bodyRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CreamWhite.copy(alpha = 0.92f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
                         }
-                        Text(
-                            text = stringResource(titleRes),
-                            style = TextStyle(
-                                fontFamily = BangersFontFamily,
-                                fontSize = 30.sp,
-                                letterSpacing = 1.6.sp,
-                                color = accent
-                            ),
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = stringResource(bodyRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CreamWhite.copy(alpha = 0.92f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
                     }
                 }
 
@@ -213,7 +230,7 @@ fun TutorialOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(vertical = 8.dp)
                 ) {
-                    repeat(3) { idx ->
+                    repeat(4) { idx ->
                         val active = idx == pagerState.currentPage
                         Box(
                             modifier = Modifier
@@ -254,6 +271,116 @@ fun TutorialOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+private data class TutorialPowerUpRowData(
+    val titleRes: Int,
+    val descRes: Int,
+    val icon: ImageVector,
+    val accent: Color
+)
+
+@Composable
+private fun PowerUpsTutorialPage(
+    modifier: Modifier = Modifier
+) {
+    val rows = listOf(
+        TutorialPowerUpRowData(R.string.powerup_swarm, R.string.tutorial_powerup_swarm_desc, Icons.Rounded.BugReport, Color(0xFFFF6E40)),
+        TutorialPowerUpRowData(R.string.powerup_ghost, R.string.tutorial_powerup_ghost_desc, Icons.Rounded.VisibilityOff, Color(0xFF81D4FA)),
+        TutorialPowerUpRowData(R.string.powerup_turbo, R.string.tutorial_powerup_turbo_desc, Icons.Rounded.Bolt, GoldenVip),
+        TutorialPowerUpRowData(R.string.powerup_slow_mo, R.string.tutorial_powerup_slow_mo_desc, Icons.Rounded.SlowMotionVideo, Color(0xFF47CFFF)),
+        TutorialPowerUpRowData(R.string.powerup_mega_buzz, R.string.tutorial_powerup_mega_buzz_desc, Icons.Rounded.GraphicEq, Color(0xFFFF4081))
+    )
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.tutorial_4_title),
+            style = TextStyle(
+                fontFamily = BangersFontFamily,
+                fontSize = 28.sp,
+                letterSpacing = 1.6.sp,
+                color = GoldenVip
+            ),
+            textAlign = TextAlign.Center
+        )
+
+        rows.forEach { row ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MidnightDeep,
+                border = BorderStroke(1.5.dp, row.accent.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = row.accent.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, row.accent),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = row.icon,
+                                contentDescription = null,
+                                tint = row.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(row.titleRes),
+                            style = TextStyle(
+                                fontFamily = BangersFontFamily,
+                                fontSize = 16.sp,
+                                letterSpacing = 0.8.sp,
+                                color = row.accent
+                            )
+                        )
+                        Text(
+                            text = stringResource(row.descRes),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp
+                            ),
+                            color = CreamWhite.copy(alpha = 0.90f)
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MidnightSurfaceHigh,
+            border = BorderStroke(1.5.dp, PerfectMint.copy(alpha = 0.68f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.tutorial_powerup_note),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = PerfectMint,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+            )
         }
     }
 }

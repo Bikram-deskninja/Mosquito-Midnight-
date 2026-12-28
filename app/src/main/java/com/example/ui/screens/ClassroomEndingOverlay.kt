@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -458,6 +464,10 @@ private fun BreakingNewsNewspaperScreen(
     onHomeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val shareMessage = stringResource(R.string.share_resignation_format, state.currentSeason)
+    val shareChooserTitle = stringResource(R.string.share_chooser_title)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -649,22 +659,58 @@ private fun BreakingNewsNewspaperScreen(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onHomeClick,
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(2.dp, MidnightOutline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CreamWhite),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("ending_home_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(
-                        text = stringResource(R.string.home_button),
-                        style = TextStyle(fontFamily = BangersFontFamily, fontSize = 22.sp, letterSpacing = 1.4.sp)
-                    )
+                    Button(
+                        onClick = {
+                            try {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, shareMessage)
+                                    type = "text/plain"
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, shareChooserTitle))
+                            } catch (_: Throwable) {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("Mosquito Midnight", shareMessage))
+                                Toast.makeText(context, "Copied to clipboard!", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PerfectMint, contentColor = InkBlack),
+                        border = BorderStroke(2.5.dp, InkBlack),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("ending_share_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_button), modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(R.string.share_button),
+                            style = TextStyle(fontFamily = BangersFontFamily, fontSize = 22.sp, letterSpacing = 1.4.sp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onHomeClick,
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(2.dp, MidnightOutline),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CreamWhite),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("ending_home_button")
+                    ) {
+                        Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(R.string.home_button),
+                            style = TextStyle(fontFamily = BangersFontFamily, fontSize = 22.sp, letterSpacing = 1.4.sp)
+                        )
+                    }
                 }
             }
         }

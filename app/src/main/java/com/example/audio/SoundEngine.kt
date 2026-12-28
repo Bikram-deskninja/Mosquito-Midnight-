@@ -62,9 +62,34 @@ class SoundEngine(context: Context) {
     private val paperSlamPcm: ShortArray by lazy { generatePaperSlamPcm() }
     private val yippieCheerPcm: ShortArray by lazy { generateYippieCheerPcm() }
     private val newspaperFanfarePcm: ShortArray by lazy { generateNewspaperFanfarePcm() }
+    private val megaBuzzPcm: ShortArray by lazy { generateMegaBuzzPcm() }
+    private val swarmBuzzPcm: ShortArray by lazy { generateBuzzPcm(durationMs = 200, baseHz = 415.0) }
+    private val powerUpActivatePcm: ShortArray by lazy { generateChimePcm(doubleArrayOf(587.33, 783.99, 1046.5, 1396.91)) }
+
+    @Volatile
+    private var isHighTension: Boolean = false
+
+    private val buzzTensionPcm: ShortArray by lazy { generateBuzzPcm(durationMs = 180, baseHz = 390.0) }
 
     fun playHoldBuzz() {
-        if (!isMuted) playBuffer(buzzPcm, volume = 0.24f)
+        if (!isMuted) {
+            if (isHighTension) playBuffer(buzzTensionPcm, volume = 0.38f)
+            else playBuffer(buzzPcm, volume = 0.24f)
+        }
+    }
+
+    fun playMegaBuzzPulse() {
+        if (!isMuted) playBuffer(megaBuzzPcm, volume = 0.86f)
+        vibrateShort(35L, 110)
+    }
+
+    fun playSwarmBuzzPulse() {
+        if (!isMuted) playBuffer(swarmBuzzPcm, volume = 0.42f)
+    }
+
+    fun playPowerUpActivate() {
+        if (!isMuted) playBuffer(powerUpActivatePcm, volume = 0.72f)
+        vibrateShort(50L, 180)
     }
 
     fun playDodgeWhoosh() {
@@ -161,6 +186,11 @@ class SoundEngine(context: Context) {
 
     fun setMusicDucked(ducked: Boolean) {
         musicPlayer.setDucked(ducked)
+    }
+
+    fun setHighTension(high: Boolean) {
+        isHighTension = high
+        musicPlayer.setHighTension(high)
     }
 
     fun release() {
@@ -283,6 +313,29 @@ class SoundEngine(context: Context) {
             phase += (baseHz + sin(2.0 * PI * 18.0 * t) * 45.0) / SAMPLE_RATE
             val frac = phase - phase.toLong()
             val sample = ((2.0 * frac - 1.0) * 0.42 + sin(2.0 * PI * frac) * 0.58) * env * 0.55
+            out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun generateMegaBuzzPcm(): ShortArray {
+        val count = (SAMPLE_RATE * 230) / 1000
+        val out = ShortArray(count)
+        var phaseA = 0.0
+        var phaseB = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val t = i.toDouble() / SAMPLE_RATE
+            val env = (p / 0.08).coerceAtMost(1.0) * ((1.0 - p) / 0.14).coerceAtMost(1.0)
+            val vib = sin(2.0 * PI * 32.0 * t) * 70.0
+            phaseA += (355.0 + vib) / SAMPLE_RATE
+            phaseB += (710.0 - vib * 0.6) / SAMPLE_RATE
+            val fracA = phaseA - phaseA.toLong()
+            val fracB = phaseB - phaseB.toLong()
+            val sawA = 2.0 * fracA - 1.0
+            val sawB = 2.0 * fracB - 1.0
+            val grit = sin(2.0 * PI * 112.0 * t) * 0.25
+            val sample = (sawA * 0.50 + sawB * 0.34 + grit + sin(2.0 * PI * fracA) * 0.28) * env * 0.90
             out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
         }
         return out

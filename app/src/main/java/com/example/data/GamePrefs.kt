@@ -143,6 +143,61 @@ class GamePrefs(context: Context) {
         prefs.edit().putStringSet(KEY_SEEN_TIPS, existing).apply()
     }
 
+    /** Per-power-up first-time free trial tracking (persisted permanently on device). */
+    fun isPowerUpFreeUsed(powerUpKey: String): Boolean =
+        prefs.getBoolean("$KEY_POWERUP_FREE_USED_PREFIX$powerUpKey", false)
+
+    fun markPowerUpFreeUsed(powerUpKey: String) {
+        prefs.edit().putBoolean("$KEY_POWERUP_FREE_USED_PREFIX$powerUpKey", true).apply()
+    }
+
+    fun getUsedFreePowerUps(allKeys: List<String>): Set<String> =
+        allKeys.filter { isPowerUpFreeUsed(it) }.toSet()
+
+    var totalPowerUpsUsed: Int
+        get() = prefs.getInt(KEY_TOTAL_POWERUPS_USED, 0).coerceAtLeast(0)
+        set(value) { prefs.edit().putInt(KEY_TOTAL_POWERUPS_USED, value.coerceAtLeast(0)).apply() }
+
+    var isNeonSkinUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_NEON_SKIN_UNLOCKED, false) || totalPowerUpsUsed >= 5
+        set(value) { prefs.edit().putBoolean(KEY_NEON_SKIN_UNLOCKED, value).apply() }
+
+    var isPhantomSkinUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_PHANTOM_SKIN_UNLOCKED, false)
+        set(value) { prefs.edit().putBoolean(KEY_PHANTOM_SKIN_UNLOCKED, value).apply() }
+
+    var selectedSkinName: String
+        get() {
+            val saved = prefs.getString(KEY_SELECTED_SKIN, null)
+            if (saved != null) return saved
+            return if (useGoldenKingSkin) "GOLDEN_KING" else "CLASSIC"
+        }
+        set(value) {
+            prefs.edit().apply {
+                putString(KEY_SELECTED_SKIN, value)
+                putBoolean(KEY_USE_GOLDEN_KING, value == "GOLDEN_KING" && isGoldenKingUnlocked)
+            }.apply()
+        }
+
+    /** Increments total power-ups used and returns true if NEON MOSQUITO just unlocked! */
+    fun recordPowerUpUsed(): Boolean {
+        val wasUnlocked = isNeonSkinUnlocked
+        val nextTotal = totalPowerUpsUsed + 1
+        val unlockedNow = !wasUnlocked && nextTotal >= 5
+        prefs.edit().apply {
+            putInt(KEY_TOTAL_POWERUPS_USED, nextTotal)
+            if (nextTotal >= 5) putBoolean(KEY_NEON_SKIN_UNLOCKED, true)
+        }.apply()
+        return unlockedNow
+    }
+
+    /** Unlocks PHANTOM BUZZ permanently if 3+ self-slaps occur in one night; returns true if newly unlocked. */
+    fun checkUnlockPhantomSkin(selfSlapsThisRun: Int): Boolean {
+        if (isPhantomSkinUnlocked || selfSlapsThisRun < 3) return false
+        prefs.edit().putBoolean(KEY_PHANTOM_SKIN_UNLOCKED, true).apply()
+        return true
+    }
+
     companion object {
         private const val PREFS_NAME = "mosquito_midnight_revenge_prefs"
         private const val KEY_ENDLESS_BEST_SCORE = "endless_best_score"
@@ -161,5 +216,10 @@ class GamePrefs(context: Context) {
         private const val KEY_USE_GOLDEN_KING = "use_golden_king_skin"
         private const val KEY_NIGHT_STARS_PREFIX = "night_stars_"
         private const val KEY_SEEN_TIPS = "seen_tips"
+        private const val KEY_POWERUP_FREE_USED_PREFIX = "powerup_free_used_"
+        private const val KEY_TOTAL_POWERUPS_USED = "total_powerups_used"
+        private const val KEY_NEON_SKIN_UNLOCKED = "neon_skin_unlocked"
+        private const val KEY_PHANTOM_SKIN_UNLOCKED = "phantom_skin_unlocked"
+        private const val KEY_SELECTED_SKIN = "selected_skin"
     }
 }

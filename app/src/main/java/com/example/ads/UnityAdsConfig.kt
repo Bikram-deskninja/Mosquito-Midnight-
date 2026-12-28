@@ -88,6 +88,7 @@ class UnityAdsManager(private val appContext: Context) {
                         isInitializing = false
                         isInitialized = true
                         lastErrorDetail = null
+                        _adState.value = RewardedAdState.IDLE
                         Log.d(TAG, "Unity Ads initialization complete")
                         loadRewardedAd()
                     }

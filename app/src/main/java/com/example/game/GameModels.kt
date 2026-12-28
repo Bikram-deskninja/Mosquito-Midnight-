@@ -114,8 +114,35 @@ enum class PopupStyle {
     HEART_REVIVE,
     HALFWAY_BOSS,
     CAT_SWIPE,
-    SHIELD_BLOCKED
+    SHIELD_BLOCKED,
+    GHOST_PHASE,
+    POWER_UP
 }
+
+enum class PowerUpType(val durationSec: Float = 5f) {
+    SWARM(5f),
+    GHOST(5f),
+    TURBO(5f),
+    SLOW_MO(5f),
+    MEGA_BUZZ(5f)
+}
+
+enum class MosquitoSkin {
+    CLASSIC,
+    GOLDEN_KING,
+    NEON,
+    PHANTOM
+}
+
+@Immutable
+data class SwarmMosquito(
+    val id: Int,
+    val orbitRadiusX: Float,
+    val orbitRadiusY: Float,
+    val orbitSpeed: Float,
+    val phaseOffset: Float,
+    val sizeScale: Float
+)
 
 @Immutable
 data class ZzzBubble(
@@ -248,8 +275,60 @@ data class GameUiState(
     val popups: List<FloatingPopup> = emptyList(),
     val zzzBubbles: List<ZzzBubble> = emptyList(),
     val confetti: List<ConfettiPiece> = emptyList(),
-    val classroomEndingTime: Float = 0f
+    val classroomEndingTime: Float = 0f,
+    // Rewarded-ad Power-Ups (5s duration, 2s button cooldown, per-button first-time free trial)
+    val activePowerUp: PowerUpType? = null,
+    val powerUpRemainingSec: Float = 0f,
+    val powerUpTotalSec: Float = 5f,
+    val isPausedForPowerUpAd: Boolean = false,
+    val pendingPowerUpAd: PowerUpType? = null,
+    val teacherIrritation: Float = 0f, // 0..1 smooth irritated expression blend
+    val swarmMosquitoes: List<SwarmMosquito> = emptyList(),
+    val soundWavePhase: Float = 0f,
+    val usedFreePowerUps: Set<String> = emptySet(),
+    val powerUpCooldowns: Map<PowerUpType, Float> = emptyMap(),
+    val teacherSpeechBubble: String? = null,
+    val teacherSpeechAge: Float = 0f,
+    val teacherSpeechDuration: Float = 2.4f,
+    // Hit-stop freeze (~50ms) on teacher self-slaps + meta unlockable skins
+    val hitStopTimer: Float = 0f,
+    val totalPowerUpsUsed: Int = 0,
+    val isNeonSkinUnlocked: Boolean = false,
+    val isPhantomSkinUnlocked: Boolean = false,
+    val selectedSkin: MosquitoSkin = MosquitoSkin.CLASSIC
 ) {
+    val isPowerUpActive: Boolean
+        get() = activePowerUp != null && powerUpRemainingSec > 0f
+
+    val powerUpProgress: Float
+        get() = if (isPowerUpActive && powerUpTotalSec > 0f) {
+            (powerUpRemainingSec / powerUpTotalSec).coerceIn(0f, 1f)
+        } else 0f
+
+    fun isPowerUpFree(type: PowerUpType): Boolean = !usedFreePowerUps.contains(type.name)
+
+    fun powerUpCooldownRemaining(type: PowerUpType): Float =
+        (powerUpCooldowns[type] ?: 0f).coerceAtLeast(0f)
+
+    val timeRemainingSec: Float
+        get() = if (gameMode == GameMode.CAMPAIGN_NIGHT) {
+            (nightDurationSec - nightElapsedSec).coerceAtLeast(0f)
+        } else Float.POSITIVE_INFINITY
+
+    /** Gently pulses SWARM and TURBO when < 12s remain and annoyance > 60%. */
+    val isPanicPulseActive: Boolean
+        get() = screen == GameScreen.PLAYING &&
+            gameMode == GameMode.CAMPAIGN_NIGHT &&
+            timeRemainingSec > 0f &&
+            timeRemainingSec < 12f &&
+            annoyancePct > 60f
+
+    /** True when annoyance crosses 80% during active Campaign gameplay for tension vignette + audio! */
+    val isHighTension: Boolean
+        get() = screen == GameScreen.PLAYING &&
+            gameMode == GameMode.CAMPAIGN_NIGHT &&
+            annoyancePct >= 80f
+
     val isEndlessUnlocked: Boolean
         get() = highestUnlockedNight >= 4
 

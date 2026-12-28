@@ -7,8 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.ads.UnityAdsManager
 import com.example.audio.SoundEngine
 import com.example.data.GamePrefs
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
@@ -36,9 +39,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             totalStarsAllTime = prefs.getTotalStars(),
             showStory = !prefs.hasSeenStory,
             showTutorial = false
+        ).copy(
+            usedFreePowerUps = prefs.getUsedFreePowerUps(PowerUpType.entries.map { it.name }),
+            totalPowerUpsUsed = prefs.totalPowerUpsUsed,
+            isNeonSkinUnlocked = prefs.isNeonSkinUnlocked,
+            isPhantomSkinUnlocked = prefs.isPhantomSkinUnlocked,
+            selectedSkin = parseSkin(prefs.selectedSkinName)
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+    private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
     init {
         soundEngine.isMuted = prefs.isMuted
@@ -51,6 +63,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onFrame(dtSeconds: Float) {
         val result = engine.tick(_uiState.value, dtSeconds)
         _uiState.value = result.state
+        soundEngine.setHighTension(result.state.isHighTension)
         if (result.events.isNotEmpty()) dispatchEvents(result.events)
     }
 
@@ -176,10 +189,35 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onToggleGoldenKingSkin() {
         if (!prefs.isGoldenKingUnlocked) return
-        val next = !prefs.useGoldenKingSkin
-        prefs.useGoldenKingSkin = next
-        _uiState.value = _uiState.value.copy(useGoldenKingSkin = next)
+        val next = if (_uiState.value.selectedSkin == MosquitoSkin.GOLDEN_KING) {
+            MosquitoSkin.CLASSIC
+        } else {
+            MosquitoSkin.GOLDEN_KING
+        }
+        onSelectSkin(next)
+    }
+
+    fun onSelectSkin(skin: MosquitoSkin) {
+        val unlocked = when (skin) {
+            MosquitoSkin.CLASSIC -> true
+            MosquitoSkin.GOLDEN_KING -> prefs.isGoldenKingUnlocked
+            MosquitoSkin.NEON -> prefs.isNeonSkinUnlocked
+            MosquitoSkin.PHANTOM -> prefs.isPhantomSkinUnlocked
+        }
+        if (!unlocked) return
+        prefs.selectedSkinName = skin.name
+        _uiState.value = _uiState.value.copy(
+            selectedSkin = skin,
+            useGoldenKingSkin = skin == MosquitoSkin.GOLDEN_KING
+        )
         soundEngine.playVictoryChime()
+    }
+
+    private fun parseSkin(name: String): MosquitoSkin = when (name) {
+        "GOLDEN_KING" -> if (prefs.isGoldenKingUnlocked) MosquitoSkin.GOLDEN_KING else MosquitoSkin.CLASSIC
+        "NEON" -> if (prefs.isNeonSkinUnlocked) MosquitoSkin.NEON else MosquitoSkin.CLASSIC
+        "PHANTOM" -> if (prefs.isPhantomSkinUnlocked) MosquitoSkin.PHANTOM else MosquitoSkin.CLASSIC
+        else -> MosquitoSkin.CLASSIC
     }
 
     fun onAdvanceEndingBeat() {
@@ -232,6 +270,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppResumed() {
         soundEngine.setMusicLifecyclePaused(false)
+        adsManager.ensureLoaded()
     }
 
     fun onPause() {
@@ -242,7 +281,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onResume() {
-        if (_uiState.value.screen == GameScreen.PAUSED) {
+        if (_uiState.value.screen == GameScreen.PAUSED && !_uiState.value.isPausedForPowerUpAd) {
             soundEngine.setMusicDucked(false)
             _uiState.value = _uiState.value.copy(screen = GameScreen.PLAYING)
         }
@@ -267,7 +306,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             showStory = false,
             showTutorial = false,
             hasShieldBoost = _uiState.value.hasShieldBoost && _uiState.value.screen != GameScreen.PLAYING
-        ).copy(isMusicEnabled = prefs.isMusicEnabled)
+        ).copy(
+            isMusicEnabled = prefs.isMusicEnabled,
+            usedFreePowerUps = prefs.getUsedFreePowerUps(PowerUpType.entries.map { it.name }),
+            totalPowerUpsUsed = prefs.totalPowerUpsUsed,
+            isNeonSkinUnlocked = prefs.isNeonSkinUnlocked,
+            isPhantomSkinUnlocked = prefs.isPhantomSkinUnlocked,
+            selectedSkin = parseSkin(prefs.selectedSkinName)
+        )
     }
 
     fun onWatchShieldBoostAd(activity: Activity?) {
@@ -304,6 +350,97 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         isAdShowing = false,
                         shieldAdStatusMessage = msg
                     )
+                    _toastEvents.tryEmit(msg)
+                }
+            }
+        )
+    }
+
+    /**
+     * Activates a power-up for FREE on the player's very first use (persisted per button).
+     * After the free trial is spent, pauses gameplay, launches live Unity Ads Rewarded Video,
+     * and ONLY activates the 5-second power-up after COMPLETED. Prevents overlapping timers & double-taps.
+     */
+    fun onTriggerPowerUpAd(
+        type: PowerUpType,
+        activity: Activity?,
+        onShowToast: (String) -> Unit
+    ) {
+        val current = _uiState.value
+        if (current.screen != GameScreen.PLAYING || current.isAdShowing) return
+
+        val label = when (type) {
+            PowerUpType.SWARM -> "SWARM"
+            PowerUpType.GHOST -> "GHOST"
+            PowerUpType.TURBO -> "TURBO"
+            PowerUpType.SLOW_MO -> "SLOW-MO"
+            PowerUpType.MEGA_BUZZ -> "MEGA BUZZ"
+        }
+
+        if (current.powerUpCooldownRemaining(type) > 0f) {
+            onShowToast("$label cooling down…")
+            return
+        }
+        if (current.isPowerUpActive) {
+            onShowToast("Wait for active power-up to finish!")
+            return
+        }
+
+        // First-time free trial (no ad required, saved permanently in SharedPreferences!)
+        if (!prefs.isPowerUpFreeUsed(type.name)) {
+            prefs.markPowerUpFreeUsed(type.name)
+            val updatedUsed = prefs.getUsedFreePowerUps(PowerUpType.entries.map { it.name })
+            val result = engine.activatePowerUp(current.copy(usedFreePowerUps = updatedUsed), type)
+            _uiState.value = result.state
+            if (result.events.isNotEmpty()) dispatchEvents(result.events)
+            return
+        }
+
+        // Pause game immediately before showing Rewarded Video
+        soundEngine.setMusicAdPaused(true)
+        _uiState.value = current.copy(
+            screen = GameScreen.PAUSED,
+            isPausedForPowerUpAd = true,
+            pendingPowerUpAd = type,
+            isAdShowing = true,
+            isHolding = false
+        )
+
+        adsManager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = {
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    soundEngine.setMusicDucked(false)
+                    val result = engine.activatePowerUp(_uiState.value, type)
+                    _uiState.value = result.state
+                    if (result.events.isNotEmpty()) dispatchEvents(result.events)
+                }
+            },
+            onAdSkipped = {
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    soundEngine.setMusicDucked(false)
+                    _uiState.value = _uiState.value.copy(
+                        screen = GameScreen.PLAYING,
+                        isPausedForPowerUpAd = false,
+                        pendingPowerUpAd = null,
+                        isAdShowing = false
+                    )
+                    onShowToast("Watch the full ad to activate $label!")
+                }
+            },
+            onNotReady = { msg ->
+                viewModelScope.launch {
+                    soundEngine.setMusicAdPaused(false)
+                    soundEngine.setMusicDucked(false)
+                    _uiState.value = _uiState.value.copy(
+                        screen = GameScreen.PLAYING,
+                        isPausedForPowerUpAd = false,
+                        pendingPowerUpAd = null,
+                        isAdShowing = false
+                    )
+                    onShowToast(msg)
                 }
             }
         )
@@ -346,6 +483,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch {
                     soundEngine.setMusicAdPaused(false)
                     _uiState.value = _uiState.value.copy(isAdShowing = false, adStatusMessage = msg)
+                    _toastEvents.tryEmit(msg)
                 }
             }
         )
@@ -356,7 +494,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             when (e) {
                 GameEvent.HoldBuzzCue -> soundEngine.playHoldBuzz()
                 GameEvent.DodgeWhoosh -> soundEngine.playDodgeWhoosh()
-                is GameEvent.SelfSlap -> soundEngine.playSelfSlapThwack(e.isElectric)
+                is GameEvent.SelfSlap -> {
+                    soundEngine.playSelfSlapThwack(e.isElectric)
+                    if (prefs.checkUnlockPhantomSkin(_uiState.value.selfSlapsThisRun)) {
+                        _uiState.value = _uiState.value.copy(isPhantomSkinUnlocked = true)
+                        soundEngine.playVictoryChime()
+                        _toastEvents.tryEmit("PHANTOM BUZZ UNLOCKED!")
+                    }
+                }
                 is GameEvent.Caught -> soundEngine.playCaughtSquash(e.isElectric)
                 GameEvent.TeacherGroan -> soundEngine.playTeacherGroan()
                 GameEvent.TeacherSnore -> soundEngine.playSnore()
@@ -369,6 +514,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 GameEvent.PaperSlam -> soundEngine.playPaperSlam()
                 GameEvent.YippieCheer -> soundEngine.playYippieCheer()
                 GameEvent.NewspaperFanfare -> soundEngine.playNewspaperFanfare()
+                GameEvent.MegaBuzzPulse -> soundEngine.playMegaBuzzPulse()
+                GameEvent.SwarmBuzzPulse -> soundEngine.playSwarmBuzzPulse()
+                GameEvent.PowerUpActivated -> {
+                    soundEngine.playPowerUpActivate()
+                    val neonUnlockedNow = prefs.recordPowerUpUsed()
+                    _uiState.value = _uiState.value.copy(
+                        totalPowerUpsUsed = prefs.totalPowerUpsUsed,
+                        isNeonSkinUnlocked = prefs.isNeonSkinUnlocked
+                    )
+                    if (neonUnlockedNow) {
+                        soundEngine.playVictoryChime()
+                        _toastEvents.tryEmit("NEON MOSQUITO UNLOCKED!")
+                    }
+                }
                 is GameEvent.NightCleared -> {
                     val (unlockedEndless, unlockedGolden) = prefs.recordNightVictory(e.nightNumber, e.stars, e.selfSlaps)
                     _uiState.value = _uiState.value.copy(
@@ -382,6 +541,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         unlockedGoldenKingJustNow = unlockedGolden,
                         isGoldenKingUnlocked = prefs.isGoldenKingUnlocked,
                         useGoldenKingSkin = prefs.useGoldenKingSkin,
+                        selectedSkin = parseSkin(prefs.selectedSkinName),
                         totalSelfSlapsAllTime = prefs.totalSelfSlaps,
                         totalStarsAllTime = prefs.getTotalStars()
                     )
